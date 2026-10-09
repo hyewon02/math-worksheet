@@ -1,15 +1,7 @@
 package com.mathworksheet.worksheet;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.io.ClassPathResource;
 
 import com.mathworksheet.config.AppPaths;
 import com.mathworksheet.config.AppProperties;
@@ -23,8 +15,6 @@ import com.mathworksheet.worksheet.verify.RoundtripVerifier;
  */
 @Configuration
 public class WorksheetConfig {
-
-    static final String LUA_FILTER_RESOURCE = "worksheet/filters/worksheet.lua";
 
     @Bean
     PandocRunner pandocRunner(AppProperties properties) {
@@ -42,21 +32,20 @@ public class WorksheetConfig {
         return new TemplateInspector();
     }
 
+    /** Lua 필터(표 변환, 문제지 서식)는 jar 안에 들어 있어 pandoc이 읽을 수 있도록 작업 폴더에 꺼내 둔다 */
     @Bean
-    RoundtripVerifier roundtripVerifier(PandocRunner pandocRunner) {
-        return new RoundtripVerifier(pandocRunner);
+    LuaFilters luaFilters(AppPaths paths) {
+        return LuaFilters.extract(paths.work().resolve("filters"));
     }
 
-    /** Lua 필터는 jar 안에 들어 있어 pandoc이 읽을 수 있도록 작업 폴더에 꺼내 둔다 */
+    /** 원고 쪽도 문제지와 같은 표 변환 필터를 거쳐 같은 것끼리 비교한다 */
     @Bean
-    WorksheetRenderer worksheetRenderer(PandocRunner pandocRunner, PlaceholderFiller filler, AppPaths paths) {
-        Path filter = paths.work().resolve("filters").resolve("worksheet.lua");
-        try (InputStream in = new ClassPathResource(LUA_FILTER_RESOURCE).getInputStream()) {
-            Files.createDirectories(filter.getParent());
-            Files.copy(in, filter, StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException e) {
-            throw new UncheckedIOException("Lua 필터를 준비할 수 없습니다: " + LUA_FILTER_RESOURCE, e);
-        }
-        return new WorksheetRenderer(pandocRunner, filler, filter);
+    RoundtripVerifier roundtripVerifier(PandocRunner pandocRunner, LuaFilters filters) {
+        return new RoundtripVerifier(pandocRunner, filters.tables());
+    }
+
+    @Bean
+    WorksheetRenderer worksheetRenderer(PandocRunner pandocRunner, PlaceholderFiller filler, LuaFilters filters) {
+        return new WorksheetRenderer(pandocRunner, filler, filters);
     }
 }

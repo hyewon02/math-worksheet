@@ -383,7 +383,11 @@ public class SplitService {
         for (Item item : chosen) {
             if (item.kind() == Kind.STEM) {
                 Cut cut = BodyCutter.cut(pieces(item, pages), true);
-                groupByKey.put(item.key(), groups.save(new ProblemGroup(cut.body())));
+                ProblemGroup group = new ProblemGroup(cut.body());
+                for (Region r : item.regions()) {
+                    group.addRegion(r.imageId(), r.x(), r.y(), r.width(), r.height());
+                }
+                groupByKey.put(item.key(), groups.save(group));
             }
         }
         List<Long> ids = new ArrayList<>();

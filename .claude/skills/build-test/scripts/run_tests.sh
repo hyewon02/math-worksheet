@@ -19,8 +19,8 @@ if ! (cd "$ROOT/backend" && ./gradlew test --console=plain) > "$OUT_DIR/$RUN_ID-
 fi
 tail -5 "$OUT_DIR/$RUN_ID-backend.log"
 
-echo "== 프론트엔드 빌드 =="
-if ! (cd "$ROOT/frontend" && npm run build) > "$OUT_DIR/$RUN_ID-frontend.log" 2>&1; then
+echo "== 프론트엔드 테스트·빌드 =="
+if ! (cd "$ROOT/frontend" && npm test && npm run build) > "$OUT_DIR/$RUN_ID-frontend.log" 2>&1; then
   frontend_status="실패"
 fi
 tail -5 "$OUT_DIR/$RUN_ID-frontend.log"
@@ -30,7 +30,7 @@ tail -5 "$OUT_DIR/$RUN_ID-frontend.log"
   echo "| 대상 | 결과 | 로그 |"
   echo "| --- | --- | --- |"
   echo "| 백엔드 테스트 | $backend_status | $RUN_ID-backend.log |"
-  echo "| 프론트엔드 빌드 | $frontend_status | $RUN_ID-frontend.log |"
+  echo "| 프론트엔드 테스트·빌드 | $frontend_status | $RUN_ID-frontend.log |"
   if [ -d "$ROOT/backend/build/test-results/test" ]; then
     echo
     echo "실패한 테스트:"

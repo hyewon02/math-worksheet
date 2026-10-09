@@ -27,7 +27,7 @@ class WorksheetRendererTest {
     @Test
     void 정답지는_answers_옵션을_켜서_pandoc을_부른다() {
         var renderer = new WorksheetRenderer(new PandocRunner("pandoc", java.time.Duration.ofSeconds(1)),
-                new PlaceholderFiller(), dir.resolve("f.lua"));
+                new PlaceholderFiller(), LuaFilters.in(dir));
 
         var student = renderer.arguments(request(false), dir.resolve("raw.docx"));
         var answers = renderer.arguments(request(true), dir.resolve("raw.docx"));
@@ -43,7 +43,7 @@ class WorksheetRendererTest {
                 {"name": "촘촘한 2단", "space": {"choice": "1cm"}, "choices5Max": 4, "choices3Max": 8}
                 """);
         var renderer = new WorksheetRenderer(new PandocRunner("pandoc", java.time.Duration.ofSeconds(1)),
-                new PlaceholderFiller(), dir.resolve("f.lua"));
+                new PlaceholderFiller(), LuaFilters.in(dir));
 
         var args = renderer.arguments(request(false), dir.resolve("raw.docx"));
 
@@ -53,11 +53,54 @@ class WorksheetRendererTest {
     @Test
     void 형식_설정이_없으면_설계서_기본값을_쓴다() {
         var renderer = new WorksheetRenderer(new PandocRunner("pandoc", java.time.Duration.ofSeconds(1)),
-                new PlaceholderFiller(), dir.resolve("f.lua"));
+                new PlaceholderFiller(), LuaFilters.in(dir));
 
         var args = renderer.arguments(request(false), dir.resolve("raw.docx"));
 
         assertThat(args).contains("choices5-max=9", "choices3-max=15");
+    }
+
+    @Test
+    void 표_변환_필터를_문제지_필터보다_먼저_적용한다() {
+        var renderer = new WorksheetRenderer(new PandocRunner("pandoc", java.time.Duration.ofSeconds(1)),
+                new PlaceholderFiller(), LuaFilters.in(dir));
+
+        var args = renderer.arguments(request(false), dir.resolve("raw.docx"));
+
+        assertThat(args).containsSubsequence(
+                "--lua-filter=" + dir.resolve("latex-tables.lua").toAbsolutePath(),
+                "--lua-filter=" + dir.resolve("worksheet.lua").toAbsolutePath());
+    }
+
+    @Test
+    void 본문의_LaTeX_표가_Word_표로_나온다() throws Exception {
+        PandocRunner pandoc = PandocTestSupport.pandocOrSkip(dir);
+        XWPFDocument template = new XWPFDocument();
+        DocxFixtures.header(template, List.of("{{학원명}} {{시험제목}} {{날짜}}"));
+        DocxFixtures.footer(template, List.of("{{문제지번호}}"));
+        DocxFixtures.save(template, dir.resolve("template.docx"));
+        Files.writeString(dir.resolve("worksheet.md"), """
+                ::: {.problem num="1" type="short" space="3cm"}
+                다음 표를 보고 답하시오.
+
+                \\begin{tabular}[t]{|l|l|l|}
+                \\hline \\(x\\) & 1 & 2 \\\\
+                \\hline \\(y\\) & 가 & \\\\
+                \\hline
+                \\end{tabular}
+                :::
+                """);
+
+        var result = new WorksheetRenderer(pandoc, new PlaceholderFiller(),
+                LuaFilters.in(PandocTestSupport.worksheetDir().resolve("filters")))
+                .render(request(false), dir.resolve("work"));
+
+        try (InputStream in = Files.newInputStream(result.output()); XWPFDocument out = new XWPFDocument(in)) {
+            assertThat(out.getTables()).singleElement().satisfies(t -> {
+                assertThat(t.getRows()).hasSize(2);
+                assertThat(t.getRow(1).getCell(1).getText()).isEqualTo("가");
+            });
+        }
     }
 
     @Test
@@ -68,9 +111,10 @@ class WorksheetRendererTest {
         DocxFixtures.footer(template, List.of("{{문제지번호}}"));
         DocxFixtures.save(template, dir.resolve("template.docx"));
         Files.writeString(dir.resolve("worksheet.md"), "함수 \\(f(x)=x^{2}\\)의 최솟값은?");
-        Path filter = Files.writeString(dir.resolve("noop.lua"), "return {}");
+        Files.writeString(dir.resolve(LuaFilters.TABLES_FILE), "return {}");
+        Files.writeString(dir.resolve(LuaFilters.WORKSHEET_FILE), "return {}");
 
-        var result = new WorksheetRenderer(pandoc, new PlaceholderFiller(), filter)
+        var result = new WorksheetRenderer(pandoc, new PlaceholderFiller(), LuaFilters.in(dir))
                 .render(request(false), dir.resolve("work"));
 
         assertThat(result.leftovers()).isEmpty();

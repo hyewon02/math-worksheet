@@ -27,16 +27,26 @@ public class RoundtripVerifier {
 
     static final String MANUSCRIPT_FORMAT = "markdown+tex_math_single_backslash";
 
+    /** 차이 문구: 표 변환 필터를 거친 뒤에도 남은 LaTeX 덩어리. Pandoc은 이것을 경고 없이 버린다 */
+    public static final String LEFTOVER_LATEX = "(Word에 나오지 않는 LaTeX)";
+
     private final PandocRunner pandoc;
+    private final Path tablesFilter;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    public RoundtripVerifier(PandocRunner pandoc) {
+    /**
+     * @param tablesFilter 표 변환 필터(latex-tables.lua). 원고 쪽을 읽을 때 문제지 생성과 똑같이 적용해
+     *                     LaTeX 표가 양쪽에서 함께 빠져도 "일치"로 보이는 사각지대를 없앤다
+     */
+    public RoundtripVerifier(PandocRunner pandoc, Path tablesFilter) {
         this.pandoc = pandoc;
+        this.tablesFilter = tablesFilter;
     }
 
     public VerifyReport verify(Path manuscript, Path docx, Path workDir) {
-        JsonNode expectedAst = toAst(manuscript, MANUSCRIPT_FORMAT, workDir);
-        JsonNode actualAst = toAst(docx, "docx+styles", workDir);
+        JsonNode expectedAst = toAst(manuscript, List.of("-f", MANUSCRIPT_FORMAT,
+                "--lua-filter=" + tablesFilter.toAbsolutePath()), workDir);
+        JsonNode actualAst = toAst(docx, List.of("-f", "docx+styles"), workDir);
         return compare(manuscript.toString(), docx.toString(),
                 ProblemTextExtractor.fromManuscript(expectedAst), ProblemTextExtractor.fromRoundtrip(actualAst));
     }
@@ -56,7 +66,11 @@ public class RoundtripVerifier {
             }
             String ne = normalize(e.text());
             String na = normalize(a.text());
-            List<Difference> differences = differences(ne, na);
+            List<Difference> differences = new ArrayList<>();
+            for (String latex : e.leftoverLatex()) {
+                differences.add(new Difference("", latex, LEFTOVER_LATEX));
+            }
+            differences.addAll(differences(ne, na));
             boolean matched = differences.isEmpty() && e.mathCount() == a.mathCount();
             results.add(new UnitResult(key, matched, e.mathCount(), a.mathCount(), e.text(), a.text(), differences));
         }
@@ -94,8 +108,10 @@ public class RoundtripVerifier {
         return result;
     }
 
-    private JsonNode toAst(Path input, String from, Path workDir) {
-        String json = pandoc.run(List.of("-f", from, "-t", "json", input.toAbsolutePath().toString()), workDir);
+    private JsonNode toAst(Path input, List<String> reading, Path workDir) {
+        List<String> args = new ArrayList<>(reading);
+        args.addAll(List.of("-t", "json", input.toAbsolutePath().toString()));
+        String json = pandoc.run(args, workDir);
         try {
             return objectMapper.readTree(json);
         } catch (JsonProcessingException e) {

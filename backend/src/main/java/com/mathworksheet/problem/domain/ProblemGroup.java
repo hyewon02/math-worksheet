@@ -39,6 +39,10 @@ public class ProblemGroup {
     @OrderBy("sortOrder")
     private List<Figure> figures = new ArrayList<>();
 
+    @OneToMany(mappedBy = "group", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("sortOrder")
+    private List<ProblemGroupRegion> regions = new ArrayList<>();
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -77,5 +81,22 @@ public class ProblemGroup {
 
     public List<Figure> getFigures() {
         return figures;
+    }
+
+    /** 공통 그림만 바뀌어도 묶음 version이 오르게 한다(담긴 문제지의 "수정됨") */
+    public void touch() {
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    public boolean removeFigure(String marker) {
+        return figures.removeIf(f -> f.getMarker().equals(marker));
+    }
+
+    public void addRegion(Long sourceImageId, int x, int y, int width, int height) {
+        regions.add(new ProblemGroupRegion(this, sourceImageId, x, y, width, height, regions.size() + 1));
+    }
+
+    public List<ProblemGroupRegion> getRegions() {
+        return regions;
     }
 }

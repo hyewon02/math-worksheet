@@ -15,5 +15,18 @@ public interface ImageStorage {
     /** 잘라낸 그림 저장. 반환값은 상대 경로(예: figures/12/1234_1.png) */
     String saveFigure(long problemId, int order, InputStream content);
 
+    /**
+     * 검수 화면에서 잘라내거나 올린 그림(PNG) 저장. 반환값은 상대 경로(예: figures/p10/p101_1.png).
+     * 그림을 지워도 파일은 남긴다(저장된 문제지 스냅샷이 경로를 가리킴).
+     */
+    String saveFigure(String marker, InputStream content);
+
+    boolean exists(String relativePath);
+
+    /** {@link #saveFigure(String, InputStream)}가 쓸 상대 경로 */
+    static String figurePath(String marker) {
+        return "figures/" + marker.substring(0, Math.min(3, marker.length())) + "/" + marker + ".png";
+    }
+
     Path resolve(String relativePath);
 }

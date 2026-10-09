@@ -2,11 +2,14 @@ package com.mathworksheet.review;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -20,8 +23,10 @@ import com.mathworksheet.ocr.domain.SourceImage;
 import com.mathworksheet.ocr.repository.OcrResultRepository;
 import com.mathworksheet.ocr.repository.SourceImageRepository;
 import com.mathworksheet.ocr.service.PhotoRegistrationService;
+import com.mathworksheet.problem.domain.Figure;
 import com.mathworksheet.problem.domain.Problem;
 import com.mathworksheet.problem.domain.ProblemGroup;
+import com.mathworksheet.problem.domain.ProblemGroupRegion;
 import com.mathworksheet.problem.domain.ProblemRegion;
 import com.mathworksheet.problem.domain.ProblemType;
 import com.mathworksheet.problem.domain.ReviewStatus;
@@ -29,6 +34,7 @@ import com.mathworksheet.problem.domain.Tag;
 import com.mathworksheet.problem.repository.ProblemRepository;
 import com.mathworksheet.problem.repository.TagRepository;
 import com.mathworksheet.problem.structure.ProblemStructurer;
+import com.mathworksheet.review.ReviewDtos.AttachedFigure;
 import com.mathworksheet.review.ReviewDtos.CompleteResult;
 import com.mathworksheet.review.ReviewDtos.GroupView;
 import com.mathworksheet.review.ReviewDtos.HoldRequest;
@@ -61,6 +67,8 @@ public class ReviewService {
     static final double LOW_CONFIDENCE = 0.9;
     static final int LIST_LIMIT = 200;
     static final int PREVIEW_LENGTH = 60;
+    /** 원고 조립(ManuscriptAssembler)과 같은 모양 */
+    static final Pattern FIGURE_MARKER = Pattern.compile("\\[그림:([^\\]]+)]");
 
     private final ProblemRepository problems;
     private final TagRepository tags;
@@ -122,7 +130,7 @@ public class ReviewService {
         ReviewView v = loaded.view();
         return new ReviewView(v.id(), v.version(), v.status(), v.holdMemo(), v.type(), v.textbook(), v.grade(), v.page(),
                 v.originalNumber(), v.bodyMarkdown(), v.choices(), v.answer(), v.answerStatus(), v.tags(), v.group(),
-                v.regions(), v.figures(), v.lowConfidence(), v.marks(), failed, v.notices());
+                v.regions(), v.figures(), v.attachedFigures(), v.lowConfidence(), v.marks(), failed, v.notices());
     }
 
     // ---------- 저장·보류·완료 ----------
@@ -228,6 +236,11 @@ public class ReviewService {
         if (p.getBodyMarkdown().isBlank()) {
             throw ApiException.badRequest("본문이 비어 있습니다.");
         }
+        Set<String> missing = missingFigures(p);
+        if (!missing.isEmpty()) {
+            throw ApiException.badRequest("본문의 그림 표시에 해당하는 그림이 없습니다: " + String.join(", ", missing)
+                    + ". 그림을 넣거나 표시를 지워 주세요.");
+        }
         if (p.getType() == ProblemType.CHOICE) {
             int n = p.getChoices().size();
             if ((n < 4 || n > 5) && !r.confirmChoiceCount()) {
@@ -274,30 +287,46 @@ public class ReviewService {
         Map<Long, OcrPage> pages = new HashMap<>();
         Set<Long> imageIds = new LinkedHashSet<>();
         p.getRegions().forEach(r -> imageIds.add(r.getSourceImageId()));
+        if (p.getGroup() != null) {
+            p.getGroup().getRegions().forEach(r -> imageIds.add(r.getSourceImageId()));
+        }
         images.findAllById(imageIds).forEach(i -> imageById.put(i.getId(), i));
         for (OcrResult r : results.findByImageIdIn(imageIds)) {
             pages.put(r.getImage().getId(), OcrPage.parse(r.getRawJson()));
         }
 
         List<RegionView> regions = new ArrayList<>();
-        Map<Long, List<Box>> boxesByImage = new HashMap<>();
+        Map<Long, List<Box>> problemBoxes = new LinkedHashMap<>();
+        Map<Long, List<Box>> allBoxes = new LinkedHashMap<>();
+        if (p.getGroup() != null) {
+            for (ProblemGroupRegion r : p.getGroup().getRegions()) {
+                Box box = new Box(r.getX(), r.getY(), r.getWidth(), r.getHeight());
+                regions.add(regionView(r.getSourceImageId(), imageById, box, true));
+                allBoxes.computeIfAbsent(r.getSourceImageId(), k -> new ArrayList<>()).add(box);
+            }
+        }
         for (ProblemRegion r : p.getRegions()) {
-            SourceImage img = imageById.get(r.getSourceImageId());
             Box box = new Box(r.getX(), r.getY(), r.getWidth(), r.getHeight());
-            regions.add(new RegionView(r.getSourceImageId(), PhotoRegistrationService.imageUrl(r.getSourceImageId()),
-                    img == null ? null : img.getWidth(), img == null ? null : img.getHeight(), box));
-            boxesByImage.computeIfAbsent(r.getSourceImageId(), k -> new ArrayList<>()).add(box);
+            regions.add(regionView(r.getSourceImageId(), imageById, box, false));
+            problemBoxes.computeIfAbsent(r.getSourceImageId(), k -> new ArrayList<>()).add(box);
+            allBoxes.computeIfAbsent(r.getSourceImageId(), k -> new ArrayList<>()).add(box);
         }
 
+        List<Piece> pieces = new ArrayList<>();
+        problemBoxes.forEach((imageId, boxes) -> {
+            if (pages.containsKey(imageId)) {
+                pieces.add(new Piece(imageId, pages.get(imageId), boxes));
+            }
+        });
+
+        // 그림 추천·신뢰도 밑줄은 공통 지문 영역까지 본다
         List<LineHint> figures = new ArrayList<>();
         List<LineHint> lowConfidence = new ArrayList<>();
-        List<Piece> pieces = new ArrayList<>();
-        boxesByImage.forEach((imageId, boxes) -> {
+        allBoxes.forEach((imageId, boxes) -> {
             OcrPage page = pages.get(imageId);
             if (page == null) {
                 return;
             }
-            pieces.add(new Piece(imageId, page, boxes));
             for (Line l : page.lines()) {
                 if (l.box() == null || boxes.stream().noneMatch(b -> b.containsCenterOf(l.box()))) {
                     continue;
@@ -327,15 +356,67 @@ public class ReviewService {
                     (int) problems.countByGroupIdAndDeletedAtIsNull(g.getId()));
         }
 
+        Set<String> used = markersInText(p);
+        List<AttachedFigure> attached = new ArrayList<>();
+        if (p.getGroup() != null) {
+            p.getGroup().getFigures().forEach(f -> attached.add(attachedFigure(f, true, used)));
+        }
+        p.getFigures().forEach(f -> attached.add(attachedFigure(f, false, used)));
+
         return new ReviewView(p.getId(), p.getVersion(), p.getReviewStatus(), p.getHoldMemo(), p.getType(),
                 p.getTextbook(), p.getGrade(), p.getPage(), p.getOriginalNumber(), p.getBodyMarkdown(),
                 p.getChoices().stream().map(c -> c.getContentMarkdown()).toList(), p.getAnswer(), p.getAnswerStatus(),
-                p.getTags().stream().map(Tag::getName).toList(), group, regions, figures, lowConfidence, marks,
-                List.of(), notices(p, pieces));
+                p.getTags().stream().map(Tag::getName).toList(), group, regions, figures, attached, lowConfidence,
+                marks, List.of(), notices(p, pieces, attached));
     }
 
-    private static List<String> notices(Problem p, List<Piece> pieces) {
+    private static RegionView regionView(Long imageId, Map<Long, SourceImage> imageById, Box box, boolean groupStem) {
+        SourceImage img = imageById.get(imageId);
+        return new RegionView(imageId, PhotoRegistrationService.imageUrl(imageId), img == null ? null : img.getWidth(),
+                img == null ? null : img.getHeight(), box, groupStem);
+    }
+
+    private static AttachedFigure attachedFigure(Figure f, boolean groupStem, Set<String> used) {
+        return new AttachedFigure(f.getMarker(), "/api/figures/" + f.getMarker(), f.getDisplayWidth(), groupStem,
+                used.contains(f.getMarker()));
+    }
+
+    /** 본문·보기·공통 지문에 있는 [그림:…] 표시 이름 */
+    static Set<String> markersInText(Problem p) {
+        Set<String> found = new LinkedHashSet<>();
+        List<String> texts = new ArrayList<>();
+        texts.add(p.getBodyMarkdown());
+        p.getChoices().forEach(c -> texts.add(c.getContentMarkdown()));
+        if (p.getGroup() != null) {
+            texts.add(p.getGroup().getStemMarkdown());
+        }
+        for (String t : texts) {
+            Matcher m = FIGURE_MARKER.matcher(t == null ? "" : t);
+            while (m.find()) {
+                found.add(m.group(1));
+            }
+        }
+        return found;
+    }
+
+    /** 표시는 있는데 그림이 없음: 문제지에서 그림이 빠진다(설계서 9장 "누락 검사") */
+    static Set<String> missingFigures(Problem p) {
+        Set<String> missing = new LinkedHashSet<>(markersInText(p));
+        p.getFigures().forEach(f -> missing.remove(f.getMarker()));
+        if (p.getGroup() != null) {
+            p.getGroup().getFigures().forEach(f -> missing.remove(f.getMarker()));
+        }
+        return missing;
+    }
+
+    private static List<String> notices(Problem p, List<Piece> pieces, List<AttachedFigure> attached) {
         List<String> notices = new ArrayList<>();
+        Set<String> missing = missingFigures(p);
+        if (!missing.isEmpty()) {
+            notices.add("본문에 그림 표시가 있는데 그림이 없습니다: " + String.join(", ", missing));
+        }
+        attached.stream().filter(f -> !f.inBody()).forEach(f ->
+                notices.add("넣어 둔 그림 " + f.marker() + "이 본문에 없습니다. 쓰지 않으면 빼 주세요."));
         if (p.getReviewStatus() == ReviewStatus.REVIEW_PENDING && !pieces.isEmpty()) {
             // 나누기 확정 때와 같은 방법으로 원문을 다시 잘라 보기를 어떻게 찾았는지 본다
             String body = BodyCutter.cut(pieces, false).body();

@@ -17,7 +17,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mathworksheet.config.AppPaths;
+import com.mathworksheet.worksheet.LuaFilters;
 import com.mathworksheet.worksheet.WorksheetRenderer;
 import com.mathworksheet.worksheet.domain.ProblemSnapshot;
 import com.mathworksheet.worksheet.domain.SpaceSize;
@@ -44,14 +47,21 @@ public class TrialConverter {
 
     private final PandocRunner pandoc;
     private final Path workRoot;
+    private final Path tablesFilter;
     private final ManuscriptAssembler assembler = new ManuscriptAssembler();
+    private final ObjectMapper json = new ObjectMapper();
 
-    public TrialConverter(PandocRunner pandoc, AppPaths paths) {
+    /** @param filters 문제지 생성과 같은 표 변환 필터(LaTeX 표 → Word 표)를 거친다 */
+    public TrialConverter(PandocRunner pandoc, AppPaths paths, LuaFilters filters) {
         this.pandoc = pandoc;
         this.workRoot = paths.work();
+        this.tablesFilter = filters.tables();
     }
 
-    /** @param failedMath Word 수식으로 바꾸지 못한 LaTeX(검수 화면에서 빨갛게 표시) */
+    /**
+     * @param failedMath Word로 바뀌지 않는 수식·표. 수식은 Pandoc 경고에서, 표 등 LaTeX 덩어리는 표 변환 필터를 거친 뒤에도
+     *                   남은 것(Pandoc이 경고 없이 버림)에서 모은다. 검수 화면에서 빨갛게 표시한다
+     */
     public record Result(List<String> failedMath) {
 
         public boolean ok() {
@@ -66,20 +76,57 @@ public class TrialConverter {
         try {
             Files.createDirectories(dir);
             Path in = Files.writeString(dir.resolve("problem.md"), markdown);
-            List<String> args = List.of("-f", WorksheetRenderer.MANUSCRIPT_FORMAT, "-t", "docx",
-                    "-o", dir.resolve("problem.docx").toString(), in.toString());
-            PandocRunner.Output out;
-            try {
-                out = pandoc.execute(args, dir);
-            } catch (PandocException first) {
-                log.warn("시험 변환 실패, 한 번 더 시도: {}", first.getMessage());
-                out = pandoc.execute(args, dir);
+            List<String> reading = List.of("-f", WorksheetRenderer.MANUSCRIPT_FORMAT,
+                    "--lua-filter=" + tablesFilter.toAbsolutePath());
+            List<String> toDocx = new ArrayList<>(reading);
+            toDocx.addAll(List.of("-t", "docx", "-o", dir.resolve("problem.docx").toString(), in.toString()));
+            List<String> toJson = new ArrayList<>(reading);
+            toJson.addAll(List.of("-t", "json", in.toString()));
+
+            List<String> failed = new ArrayList<>(failedMath(run(toDocx, dir).stderr()));
+            for (String latex : leftoverLatex(run(toJson, dir).stdout())) {
+                if (!failed.contains(latex)) {
+                    failed.add(latex);
+                }
             }
-            return new Result(failedMath(out.stderr()));
+            return new Result(failed);
         } catch (IOException e) {
             throw new UncheckedIOException("시험 변환 준비 실패", e);
         } finally {
             deleteTree(dir);
+        }
+    }
+
+    private PandocRunner.Output run(List<String> args, Path dir) {
+        try {
+            return pandoc.execute(args, dir);
+        } catch (PandocException first) {
+            log.warn("시험 변환 실패, 한 번 더 시도: {}", first.getMessage());
+            return pandoc.execute(args, dir);
+        }
+    }
+
+    /** 필터를 거친 뒤에도 남은 LaTeX 덩어리(RawBlock·RawInline, 형식 tex/latex). Word에서 경고 없이 사라진다 */
+    List<String> leftoverLatex(String astJson) throws IOException {
+        List<String> found = new ArrayList<>();
+        collect(json.readTree(astJson).path("blocks"), found);
+        return found;
+    }
+
+    private static void collect(JsonNode node, List<String> found) {
+        if (node.isObject()) {
+            String t = node.path("t").asText("");
+            JsonNode c = node.get("c");
+            if (("RawBlock".equals(t) || "RawInline".equals(t)) && c != null && c.size() == 2) {
+                String format = c.get(0).asText();
+                if ("tex".equals(format) || "latex".equals(format)) {
+                    found.add(c.get(1).asText().strip());
+                }
+                return;
+            }
+            node.forEach(child -> collect(child, found));
+        } else if (node.isArray()) {
+            node.forEach(child -> collect(child, found));
         }
     }
 

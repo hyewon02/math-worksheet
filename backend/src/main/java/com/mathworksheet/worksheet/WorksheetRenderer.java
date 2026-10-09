@@ -13,7 +13,7 @@ import com.mathworksheet.worksheet.docx.PlaceholderFiller;
 import com.mathworksheet.worksheet.pandoc.PandocRunner;
 
 /**
- * 원고(마크다운) → Pandoc(형식 파일 + Lua 필터) → 빈칸 채우기 → 문제지·정답지 docx(설계서 8장 "문제지 생성 순서" 2~4).
+ * 원고(마크다운) → Pandoc(형식 파일 + Lua 필터: 표 변환 → 문제지 서식) → 빈칸 채우기 → 문제지·정답지 docx(설계서 8장 "문제지 생성 순서" 2~4).
  * 정답지는 같은 원고·형식으로 {@code -M answers=true}만 켜서 한 번 더 만든다.
  */
 public class WorksheetRenderer {
@@ -22,12 +22,13 @@ public class WorksheetRenderer {
 
     private final PandocRunner pandoc;
     private final PlaceholderFiller filler;
-    private final Path luaFilter;
+    private final LuaFilters filters;
 
-    public WorksheetRenderer(PandocRunner pandoc, PlaceholderFiller filler, Path luaFilter) {
+    /** @param filters 표 변환 → 문제지 서식 순서로 적용한다 */
+    public WorksheetRenderer(PandocRunner pandoc, PlaceholderFiller filler, LuaFilters filters) {
         this.pandoc = pandoc;
         this.filler = filler;
-        this.luaFilter = luaFilter;
+        this.filters = filters;
     }
 
     /**
@@ -71,9 +72,10 @@ public class WorksheetRenderer {
     List<String> arguments(Request request, Path raw) {
         List<String> args = new ArrayList<>(List.of(
                 "-f", MANUSCRIPT_FORMAT,
-                "--reference-doc=" + request.template().toAbsolutePath(),
-                "--lua-filter=" + luaFilter.toAbsolutePath(),
-                "--resource-path=" + request.resourceDir().toAbsolutePath()));
+                "--reference-doc=" + request.template().toAbsolutePath()));
+        // 표 변환(latex-tables.lua)이 먼저여야 worksheet.lua의 표 너비 조정이 변환된 표에도 적용된다
+        args.addAll(filters.pandocArguments());
+        args.add("--resource-path=" + request.resourceDir().toAbsolutePath());
         FormatSettings settings = request.settings() != null ? request.settings() : FormatSettings.forTemplate(request.template());
         args.addAll(settings.pandocArguments());
         if (request.answers()) {

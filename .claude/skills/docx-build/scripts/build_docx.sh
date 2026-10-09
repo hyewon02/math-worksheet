@@ -21,14 +21,14 @@ fi
 MD="$1"
 OUT="$2"
 TEMPLATE="${3:-$ROOT/worksheet/templates/naesin-2col.docx}"
-FILTER="$ROOT/worksheet/filters/worksheet.lua"
+FILTERS="$ROOT/worksheet/filters"   # latex-tables.lua(표 변환) → worksheet.lua(서식) 순서로 적용
 
 [ -f "$MD" ] || { echo "원고가 없습니다: $MD" >&2; exit 2; }
 [ -f "$TEMPLATE" ] || { echo "형식 파일이 없습니다: $TEMPLATE (build_template.py로 생성)" >&2; exit 2; }
 
 mkdir -p "$OUT"
 NAME="$(basename "$MD" .md)"
-COMMON=(--manuscript "$(abs_path "$MD")" --template "$(abs_path "$TEMPLATE")" --filter "$(abs_path "$FILTER")"
+COMMON=(--manuscript "$(abs_path "$MD")" --template "$(abs_path "$TEMPLATE")" --filters "$(cd "$FILTERS" && (pwd -W 2>/dev/null || pwd))"
         --title "샘플 문제지" --academy "샘플 수학학원" --number "WS-0000")
 
 status=0

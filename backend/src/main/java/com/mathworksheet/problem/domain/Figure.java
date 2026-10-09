@@ -66,6 +66,18 @@ public class Figure {
         this.displayWidth = displayWidth;
     }
 
+    /** 표시 크기(단 너비 대비 %). 30/50/80/100 */
+    public void resize(int displayWidth) {
+        if (displayWidth != 30 && displayWidth != 50 && displayWidth != 80 && displayWidth != 100) {
+            throw com.mathworksheet.common.ApiException.badRequest("그림 크기는 단 너비의 30%, 50%, 80%, 100% 중에서 골라 주세요.");
+        }
+        this.displayWidth = displayWidth;
+    }
+
+    public boolean belongsToGroup() {
+        return group != null;
+    }
+
     public String getMarker() {
         return marker;
     }

@@ -12,6 +12,7 @@ import com.mathworksheet.config.AppPaths;
 import com.mathworksheet.config.AppProperties;
 import com.mathworksheet.problem.domain.AnswerStatus;
 import com.mathworksheet.problem.domain.ProblemType;
+import com.mathworksheet.worksheet.LuaFilters;
 import com.mathworksheet.worksheet.PandocTestSupport;
 import com.mathworksheet.worksheet.domain.ProblemSnapshot;
 
@@ -23,7 +24,7 @@ class TrialConverterTest {
     TrialConverter converter() {
         var pandoc = PandocTestSupport.pandocOrSkip(dir);
         var paths = new AppPaths(new AppProperties(dir, null, null, "학원", null));
-        return new TrialConverter(pandoc, paths);
+        return new TrialConverter(pandoc, paths, LuaFilters.in(PandocTestSupport.worksheetDir().resolve("filters")));
     }
 
     static ProblemSnapshot problem(String body) {
@@ -41,6 +42,21 @@ class TrialConverterTest {
 
         assertThat(r.ok()).isFalse();
         assertThat(r.failedMath()).containsExactly("\\frac{1}{2");
+    }
+
+    @Test
+    void OCR이_준_LaTeX_표는_Word_표로_바뀌어_통과한다() {
+        String body = "다음 표를 보시오.\n\n\\begin{tabular}[t]{|l|l|}\n\\hline \\(x\\) & 1 \\\\\n\\hline \\(y\\) & 2 \\\\\n\\hline\n\\end{tabular}";
+        assertThat(converter().convert(problem(body)).ok()).isTrue();
+    }
+
+    @Test
+    void Word에서_경고_없이_사라지는_LaTeX_덩어리를_찾아낸다() {
+        // 표가 아닌 LaTeX 환경은 표 변환 필터가 두고, Pandoc은 Word에서 말없이 버린다
+        TrialConverter.Result r = converter().convert(problem("값은?\n\n\\begin{center}\n가운데 글\n\\end{center}"));
+
+        assertThat(r.ok()).isFalse();
+        assertThat(r.failedMath()).anySatisfy(s -> assertThat(s).contains("\\begin{center}"));
     }
 
     @Test

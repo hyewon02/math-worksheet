@@ -36,6 +36,16 @@ public class LocalImageStorage implements ImageStorage {
         return save("figures/%d/%d_%d.png".formatted(problemId, problemId, order), content);
     }
 
+    @Override
+    public String saveFigure(String marker, InputStream content) {
+        return save(ImageStorage.figurePath(marker), content);
+    }
+
+    @Override
+    public boolean exists(String relativePath) {
+        return Files.exists(resolve(relativePath));
+    }
+
     /** 상대 경로가 저장소 밖을 가리키면(../ 등) 거부한다 */
     @Override
     public Path resolve(String relativePath) {

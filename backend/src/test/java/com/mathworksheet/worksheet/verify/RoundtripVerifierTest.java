@@ -10,6 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.mathworksheet.worksheet.LuaFilters;
 import com.mathworksheet.worksheet.PandocTestSupport;
 import com.mathworksheet.worksheet.pandoc.PandocRunner;
 
@@ -86,7 +87,7 @@ class RoundtripVerifierTest {
     @BeforeEach
     void setUp() {
         pandoc = PandocTestSupport.pandocOrSkip(dir);
-        verifier = new RoundtripVerifier(pandoc);
+        verifier = new RoundtripVerifier(pandoc, LuaFilters.in(PandocTestSupport.worksheetDir().resolve("filters")).tables());
     }
 
     @Test
@@ -139,11 +140,151 @@ class RoundtripVerifierTest {
         assertThat(RoundtripVerifier.compare("m", "d", expected, actual).allMatched()).isFalse();
     }
 
+    static final String TABLE_MANUSCRIPT = """
+            ::: {.problem num="1" type="short" space="3cm"}
+            다음 표에서 빈칸에 알맞은 수를 구하시오.
+
+            \\begin{table}
+            \\captionsetup{labelformat=empty}
+            \\caption{값의 표}
+            \\begin{tabular}[t]{|l|l|l|}
+            \\hline \\(x\\) & \\multicolumn{2}{|c|}{값} \\\\
+            \\hline \\(y\\) & \\(\\dfrac{1}{2}\\) & \\\\
+            \\hline
+            \\end{tabular}
+            \\end{table}
+            :::
+            """;
+
+    static final String TABLE_RENDERED = """
+            ::: {custom-style="Problem"}
+            [1.]{custom-style="ProblemNumber"} 다음 표에서 빈칸에 알맞은 수를 구하시오.
+            :::
+
+            \\begin{table}
+            \\captionsetup{labelformat=empty}
+            \\caption{값의 표}
+            \\begin{tabular}[t]{|l|l|l|}
+            \\hline \\(x\\) & \\multicolumn{2}{|c|}{값} \\\\
+            \\hline \\(y\\) & \\(\\dfrac{1}{2}\\) & \\\\
+            \\hline
+            \\end{tabular}
+            \\end{table}
+            """;
+
+    @Test
+    void LaTeX_표는_원고_쪽도_표_변환_필터를_거쳐_칸_글자까지_비교한다() throws Exception {
+        VerifyReport report = verify(TABLE_MANUSCRIPT, TABLE_RENDERED, true);
+
+        assertThat(report.mismatches()).isEmpty();
+        assertThat(report.units().get(0).expected()).contains("값의 표", "⟦x⟧", "값", "⟦\\dfrac{1}{2}⟧");
+        assertThat(report.units().get(0).expectedMath()).isEqualTo(3);
+    }
+
+    @Test
+    void Word에서_표가_빠지면_불일치다() throws Exception {
+        // 필터 없이 만든 docx: Pandoc이 LaTeX 표를 경고 없이 버린다. 예전에는 원고 쪽도 표를 무시해 "일치"로 나왔다.
+        VerifyReport report = verify(TABLE_MANUSCRIPT, TABLE_RENDERED, false);
+
+        assertThat(report.mismatches()).extracting(VerifyReport.UnitResult::key).containsExactly("1");
+    }
+
+    @Test
+    void 묶음_공통_지문_속_표는_공통_지문으로_비교한다() throws Exception {
+        String manuscript = """
+                ::: {.group range="1~2"}
+                다음 표를 보고 답하시오.
+
+                \\begin{tabular}{|c|c|}
+                \\hline \\(x\\) & 1 \\\\
+                \\hline
+                \\end{tabular}
+
+                ::: {.problem num="1" type="short" space="3cm"}
+                첫째 물음.
+                :::
+
+                ::: {.problem num="2" type="short" space="3cm"}
+                둘째 물음.
+                :::
+                :::
+                """;
+        // 결과: 공통 지문 단락(GroupStem) 다음의 표는 스타일이 없는 표 블록이다
+        String rendered = """
+                ::: {custom-style="GroupStem"}
+                [[1~2]]{custom-style="ProblemNumber"} 다음 표를 보고 답하시오.
+                :::
+
+                \\begin{tabular}{|c|c|}
+                \\hline \\(x\\) & 1 \\\\
+                \\hline
+                \\end{tabular}
+
+                ::: {custom-style="Problem"}
+                [1.]{custom-style="ProblemNumber"} 첫째 물음.
+                :::
+
+                ::: {custom-style="Problem"}
+                [2.]{custom-style="ProblemNumber"} 둘째 물음.
+                :::
+                """;
+
+        VerifyReport report = verify(manuscript, rendered, true);
+
+        assertThat(report.mismatches()).isEmpty();
+        assertThat(report.units()).extracting(VerifyReport.UnitResult::key).containsExactly("묶음@1", "1", "2");
+        assertThat(report.units().get(0).actual()).contains("⟦x⟧");
+    }
+
+    @Test
+    void 표_변환_뒤에도_남은_LaTeX_덩어리는_불일치로_알려준다() throws Exception {
+        String manuscript = """
+                ::: {.problem num="1" type="short" space="3cm"}
+                다음을 구하시오.
+
+                \\begin{center}가운데 글자\\end{center}
+                :::
+
+                ::: {.problem num="2" type="short" space="3cm"}
+                넓이를 구하시오. \\newpage
+                :::
+                """;
+        String rendered = """
+                ::: {custom-style="Problem"}
+                [1.]{custom-style="ProblemNumber"} 다음을 구하시오.
+                :::
+
+                ::: {custom-style="Problem"}
+                [2.]{custom-style="ProblemNumber"} 넓이를 구하시오.
+                :::
+                """;
+
+        VerifyReport report = verify(manuscript, rendered);
+
+        assertThat(report.mismatches()).extracting(VerifyReport.UnitResult::key).containsExactly("1", "2");
+        assertThat(report.mismatches().get(0).differences()).singleElement().satisfies(d -> {
+            assertThat(d.expected()).isEqualTo("\\begin{center}가운데 글자\\end{center}");
+            assertThat(d.actual()).isEqualTo(RoundtripVerifier.LEFTOVER_LATEX);
+        });
+        assertThat(report.mismatches().get(1).differences())
+                .anySatisfy(d -> assertThat(d.actual()).isEqualTo(RoundtripVerifier.LEFTOVER_LATEX));
+    }
+
     private VerifyReport verify(String manuscript, String rendered) throws Exception {
+        return verify(manuscript, rendered, false);
+    }
+
+    /** @param tablesFilter 결과 docx를 만들 때 표 변환 필터를 쓸지(문제지 생성과 같게) */
+    private VerifyReport verify(String manuscript, String rendered, boolean tablesFilter) throws Exception {
         Path md = Files.writeString(dir.resolve("worksheet.md"), manuscript);
         Path renderedMd = Files.writeString(dir.resolve("rendered.md"), rendered);
         Path docx = dir.resolve("out.docx");
-        pandoc.run(List.of("-f", "markdown+tex_math_single_backslash", "-o", docx.toString(), renderedMd.toString()), dir);
+        List<String> args = new java.util.ArrayList<>(List.of("-f", "markdown+tex_math_single_backslash"));
+        if (tablesFilter) {
+            args.add("--lua-filter=" + LuaFilters.in(PandocTestSupport.worksheetDir().resolve("filters")).tables());
+        }
+        args.addAll(List.of("-o", docx.toString(), renderedMd.toString()));
+        pandoc.run(args, dir);
         return verifier.verify(md, docx, dir);
     }
 }

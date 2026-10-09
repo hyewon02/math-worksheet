@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import JobsPage from './pages/JobsPage'
+import UploadPage from './pages/UploadPage'
+import ReviewPage, { ReviewNext } from './pages/review/ReviewPage'
+import SplitPage from './pages/split/SplitPage'
 
 // 화면 8개(7장). 사진 등록·작업 현황·검수는 문제은행을 채우고, 나머지는 문제은행만으로 문제지를 만든다.
 const screens = [
@@ -12,6 +16,12 @@ const screens = [
   { path: '/trash', title: '휴지통' },
   { path: '/settings', title: '설정' },
 ]
+
+const built: Record<string, React.ReactNode> = {
+  '/upload': <UploadPage />,
+  '/jobs': <JobsPage />,
+  '/review': <ReviewNext />,
+}
 
 export default function App() {
   const [server, setServer] = useState('확인 중')
@@ -37,8 +47,10 @@ export default function App() {
       <main className="main">
         <Routes>
           <Route path="/" element={<Navigate to="/bank" replace />} />
+          <Route path="/review/split/:batchId" element={<SplitPage />} />
+          <Route path="/review/problem/:id" element={<ReviewPage />} />
           {screens.map((s) => (
-            <Route key={s.path} path={s.path} element={<h1>{s.title}</h1>} />
+            <Route key={s.path} path={s.path} element={built[s.path] ?? <h1>{s.title}</h1>} />
           ))}
         </Routes>
       </main>

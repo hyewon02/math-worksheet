@@ -17,7 +17,7 @@ import com.mathworksheet.ocr.OcrException;
 import com.mathworksheet.ocr.OcrResponse;
 
 /**
- * 테스트용 OCR 엔진. 사진 파일 내용(글자)마다 돌려줄 응답이나 오류를 차례로 정해 둔다. Mathpix를 부르지 않는다.
+ * 테스트용 OCR 엔진. 사진 파일 내용(바이트를 ISO-8859-1 글자로 본 것)마다 돌려줄 응답이나 오류를 차례로 정해 둔다. Mathpix를 부르지 않는다.
  */
 public class FakeOcrEngine implements OcrEngine {
 
@@ -44,7 +44,7 @@ public class FakeOcrEngine implements OcrEngine {
         calls++;
         String content;
         try {
-            content = Files.readString(image, StandardCharsets.UTF_8);
+            content = new String(Files.readAllBytes(image), StandardCharsets.ISO_8859_1);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

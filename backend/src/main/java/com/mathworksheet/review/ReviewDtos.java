@@ -17,8 +17,40 @@ public final class ReviewDtos {
     private ReviewDtos() {
     }
 
-    /** 원본 사진에서 강조할 영역 */
-    public record RegionView(Long imageId, String imageUrl, Integer imageWidth, Integer imageHeight, Box box) {
+    /**
+     * 원본 사진에서 강조할 영역.
+     *
+     * @param groupStem 공통 지문 영역(하위 문제를 볼 때 함께 강조)
+     */
+    public record RegionView(Long imageId, String imageUrl, Integer imageWidth, Integer imageHeight, Box box,
+                             boolean groupStem) {
+    }
+
+    /**
+     * 넣은 그림. 본문에는 {@code [그림:marker]}로 들어간다.
+     *
+     * @param groupStem 공통 지문 묶음의 그림
+     * @param inBody    본문(공통 지문 포함)에 표시가 있는지. false면 넣어 두고 안 쓰는 그림
+     */
+    public record AttachedFigure(String marker, String url, int displayWidth, boolean groupStem, boolean inBody) {
+    }
+
+    /**
+     * 그림 넣기·바꾸기 결과.
+     *
+     * @param version 그림이 바뀌어 올라간 문제 version. 화면은 이 값으로 이어서 저장한다
+     */
+    public record FigureResult(String marker, String url, int displayWidth, boolean groupStem, Long version) {
+    }
+
+    /** 원본 사진에서 잘라내기 */
+    public record CropRequest(@NotNull(message = "version이 필요합니다.") Long version,
+                              @NotNull(message = "사진을 골라 주세요.") Long imageId,
+                              @NotNull(message = "그림 영역을 지정해 주세요.") Box box,
+                              Integer displayWidth, boolean groupStem) {
+    }
+
+    public record FigureChange(@NotNull(message = "version이 필요합니다.") Long version, Integer displayWidth) {
     }
 
     /** 사진 위 표시: 그림 추천 영역, 신뢰도 낮은 줄 */
@@ -45,6 +77,7 @@ public final class ReviewDtos {
                              String textbook, String grade, Integer page, String originalNumber, String bodyMarkdown,
                              List<String> choices, String answer, AnswerStatus answerStatus, List<String> tags,
                              GroupView group, List<RegionView> regions, List<LineHint> figures,
+                             List<AttachedFigure> attachedFigures,
                              List<LineHint> lowConfidence, List<TextMark> marks, List<String> failedMath,
                              List<String> notices) {
     }

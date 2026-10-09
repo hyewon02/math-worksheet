@@ -175,6 +175,19 @@ public class Problem {
         tags.add(tag);
     }
 
+    /**
+     * 그림(자식 행)만 바뀌어도 문제 version이 오르게 한다. 자식 행 변경은 부모 {@code @Version}을 올리지 않아
+     * 담긴 문제지가 "수정됨"을 알 수 없기 때문이다(Worksheet.touch()와 같은 방식).
+     */
+    public void touch() {
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    /** 그림 목록에서 뺀다. 파일은 저장된 문제지가 쓸 수 있어 지우지 않는다 */
+    public boolean removeFigure(String marker) {
+        return figures.removeIf(f -> f.getMarker().equals(marker));
+    }
+
     public void addRegion(Long sourceImageId, int x, int y, int width, int height) {
         regions.add(new ProblemRegion(this, sourceImageId, x, y, width, height, regions.size() + 1));
     }

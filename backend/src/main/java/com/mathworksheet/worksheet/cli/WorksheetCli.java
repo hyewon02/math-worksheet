@@ -11,6 +11,7 @@ import java.util.Map;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.mathworksheet.worksheet.LuaFilters;
 import com.mathworksheet.worksheet.WorksheetRenderer;
 import com.mathworksheet.worksheet.docx.PlaceholderFiller;
 import com.mathworksheet.worksheet.docx.TemplateInspector;
@@ -22,8 +23,8 @@ import com.mathworksheet.worksheet.verify.VerifyReport;
  * 개발용 명령줄 도구. 스킬 스크립트(docx-build, roundtrip-verify, template-lint)가 이 클래스를 불러
  * 앱과 같은 Java 로직을 쓴다. 로직이 스크립트와 Java 두 벌로 갈라지지 않게 하기 위해서다(설계서 15장).
  * <pre>
- * ./gradlew -q docxTool --args="build  --manuscript m.md --template t.docx --filter f.lua --out out.docx [--answers] [--title …]"
- * ./gradlew -q docxTool --args="verify --manuscript m.md --docx out.docx --report verify.json"
+ * ./gradlew -q docxTool --args="build  --manuscript m.md --template t.docx --filters worksheet/filters --out out.docx [--answers] [--title …]"
+ * ./gradlew -q docxTool --args="verify --manuscript m.md --docx out.docx --filters worksheet/filters --report verify.json"
  * ./gradlew -q docxTool --args="lint   --template t.docx"
  * </pre>
  * 종료 코드: 0 정상, 1 검사 불일치(역변환 차이·형식 오류·남은 빈칸), 2 사용법·실행 오류.
@@ -73,7 +74,7 @@ public final class WorksheetCli {
         values.put(PlaceholderFiller.DATE, o.getOrDefault("date", LocalDate.now().toString()));
         values.put(PlaceholderFiller.NUMBER, o.getOrDefault("number", "WS-0000"));
 
-        var renderer = new WorksheetRenderer(pandoc, new PlaceholderFiller(), Path.of(require(o, "filter")));
+        var renderer = new WorksheetRenderer(pandoc, new PlaceholderFiller(), LuaFilters.in(filtersDir(o)));
         var result = renderer.render(new WorksheetRenderer.Request(
                 manuscript,
                 Path.of(o.getOrDefault("resources", manuscript.toAbsolutePath().getParent().toString())),
@@ -91,7 +92,7 @@ public final class WorksheetCli {
     }
 
     private static int verify(Map<String, String> o, PandocRunner pandoc, Path workDir) {
-        VerifyReport report = new RoundtripVerifier(pandoc)
+        VerifyReport report = new RoundtripVerifier(pandoc, LuaFilters.in(filtersDir(o)).tables())
                 .verify(Path.of(require(o, "manuscript")), Path.of(require(o, "docx")), workDir);
         if (o.containsKey("report")) {
             write(Path.of(o.get("report")), report);
@@ -140,6 +141,17 @@ public final class WorksheetCli {
             options.put(key, hasValue ? args[++i] : "true");
         }
         return options;
+    }
+
+    /** 필터 폴더(latex-tables.lua, worksheet.lua가 함께 있는 곳). 저장소의 worksheet/filters */
+    private static Path filtersDir(Map<String, String> options) {
+        Path dir = Path.of(require(options, "filters"));
+        for (String name : new String[] {LuaFilters.TABLES_FILE, LuaFilters.WORKSHEET_FILE}) {
+            if (!Files.isRegularFile(dir.resolve(name))) {
+                throw new IllegalArgumentException("필터 파일이 없습니다: " + dir.resolve(name));
+            }
+        }
+        return dir;
     }
 
     private static String require(Map<String, String> options, String key) {

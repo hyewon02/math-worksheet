@@ -1,7 +1,9 @@
 package com.mathworksheet.worksheet.verify;
 
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -28,7 +30,19 @@ public final class ProblemTextExtractor {
             "BlockQuote", "OrderedList", "BulletList", "DefinitionList", "Header", "HorizontalRule", "Table",
             "Figure", "Div");
 
-    public record Unit(String text, int mathCount) {
+    /**
+     * @param leftoverLatex 원고 쪽에 남은 LaTeX 덩어리(RawBlock/RawInline, 형식 tex·latex). Pandoc docx 출력은 이것을
+     *                      경고 없이 버리므로, 하나라도 있으면 그 문제는 불일치다(표 변환 필터를 거친 뒤 기준)
+     */
+    public record Unit(String text, int mathCount, List<String> leftoverLatex) {
+
+        public Unit {
+            leftoverLatex = List.copyOf(leftoverLatex);
+        }
+
+        public Unit(String text, int mathCount) {
+            this(text, mathCount, List.of());
+        }
     }
 
     private ProblemTextExtractor() {
@@ -93,7 +107,6 @@ public final class ProblemTextExtractor {
         String currentKey;
         Collector current;
         Collector pendingGroup;
-        boolean previousWasGroupStem;
 
         void block(JsonNode block, String style) {
             String t = type(block);
@@ -116,14 +129,17 @@ public final class ProblemTextExtractor {
                 }
             }
             if ("GroupStem".equals(style)) {
-                if (!previousWasGroupStem) {
+                if (pendingGroup == null) {
                     pendingGroup = new Collector();
                 }
                 pendingGroup.block(block);
-                previousWasGroupStem = true;
                 return;
             }
-            previousWasGroupStem = false;
+            // 공통 지문이 시작된 뒤 첫 하위 문제 번호 전까지는 모두 공통 지문이다(지문 속 표·그림은 GroupStem 스타일이 아니다)
+            if (pendingGroup != null) {
+                pendingGroup.block(block);
+                return;
+            }
             if (current != null) {
                 current.block(block);
             }
@@ -138,7 +154,6 @@ public final class ProblemTextExtractor {
             }
             currentKey = number;
             current = new Collector();
-            previousWasGroupStem = false;
         }
 
         void finish() {
@@ -166,10 +181,19 @@ public final class ProblemTextExtractor {
 
     private static final class Collector {
         final StringBuilder text = new StringBuilder();
+        final List<String> leftoverLatex = new ArrayList<>();
         int mathCount;
 
         Unit unit() {
-            return new Unit(text.toString().strip(), mathCount);
+            return new Unit(text.toString().strip(), mathCount, leftoverLatex);
+        }
+
+        /** RawBlock/RawInline의 c = [형식, 내용] */
+        void raw(JsonNode c) {
+            String format = c.get(0).asText();
+            if ("tex".equals(format) || "latex".equals(format)) {
+                leftoverLatex.add(c.get(1).asText());
+            }
         }
 
         void block(JsonNode block) {
@@ -195,7 +219,8 @@ public final class ProblemTextExtractor {
                         block(child);
                     }
                 }
-                case "RawBlock", "HorizontalRule" -> {
+                case "RawBlock" -> raw(c);
+                case "HorizontalRule" -> {
                 }
                 // 표, 목록, 인용, 그림 캡션: 안에 든 블록을 문서 순서대로 찾아 모은다
                 default -> scanBlocks(c);
@@ -241,7 +266,9 @@ public final class ProblemTextExtractor {
                 }
                 case "Emph", "Strong", "Underline", "Strikeout", "Superscript", "Subscript", "SmallCaps" -> inlines(c);
                 case "Link", "Cite" -> inlines(c.get(1));
-                // 그림은 글자 비교 대상이 아니다. RawInline은 필터가 넣은 탭 등이다.
+                // 결과 쪽 RawInline은 필터가 넣은 탭(openxml) 등이라 글자가 아니다. 원고 쪽 tex는 남은 LaTeX로 따로 센다.
+                case "RawInline" -> raw(c);
+                // 그림은 글자 비교 대상이 아니다.
                 default -> {
                 }
             }
