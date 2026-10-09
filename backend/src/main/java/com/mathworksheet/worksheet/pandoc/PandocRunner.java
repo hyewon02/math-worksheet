@@ -31,6 +31,18 @@ public class PandocRunner {
      * @param workDir 실행 위치. 상대 경로 인자와 그림 경로의 기준이며 stdout·stderr 임시 파일도 여기 생긴다
      */
     public String run(List<String> args, Path workDir) {
+        return execute(args, workDir).stdout();
+    }
+
+    /**
+     * 성공한 실행의 출력과 경고. 수식 변환 실패("Could not convert TeX math")는 종료 코드 0에 경고로만 나온다.
+     *
+     * @param stderr pandoc 경고([WARNING] …)
+     */
+    public record Output(String stdout, String stderr) {
+    }
+
+    public Output execute(List<String> args, Path workDir) {
         List<String> command = new ArrayList<>();
         command.add(executable);
         command.addAll(args);
@@ -56,7 +68,7 @@ public class PandocRunner {
             if (exitCode != 0) {
                 throw new PandocException("pandoc 실행 실패(종료 코드 " + exitCode + ")", exitCode, readStderr(err), null);
             }
-            return read(out);
+            return new Output(read(out), readStderr(err));
         } catch (IOException e) {
             throw new PandocException("pandoc을 실행할 수 없습니다: " + executable, -1, null, e);
         } catch (InterruptedException e) {

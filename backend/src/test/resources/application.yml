@@ -7,6 +7,9 @@ app:
     path: pandoc
     timeout: 60s
   academy-name: 테스트학원
+  ocr:
+    # 테스트가 OcrWorker.runPending으로 직접 돌린다
+    worker: false
 
 spring:
   datasource:

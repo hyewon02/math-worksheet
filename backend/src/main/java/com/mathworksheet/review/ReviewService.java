@@ -1,0 +1,360 @@
+package com.mathworksheet.review;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.mathworksheet.common.ApiException;
+import com.mathworksheet.ocr.domain.OcrResult;
+import com.mathworksheet.ocr.domain.SourceImage;
+import com.mathworksheet.ocr.repository.OcrResultRepository;
+import com.mathworksheet.ocr.repository.SourceImageRepository;
+import com.mathworksheet.ocr.service.PhotoRegistrationService;
+import com.mathworksheet.problem.domain.Problem;
+import com.mathworksheet.problem.domain.ProblemGroup;
+import com.mathworksheet.problem.domain.ProblemRegion;
+import com.mathworksheet.problem.domain.ProblemType;
+import com.mathworksheet.problem.domain.ReviewStatus;
+import com.mathworksheet.problem.domain.Tag;
+import com.mathworksheet.problem.repository.ProblemRepository;
+import com.mathworksheet.problem.repository.TagRepository;
+import com.mathworksheet.problem.structure.ProblemStructurer;
+import com.mathworksheet.review.ReviewDtos.CompleteResult;
+import com.mathworksheet.review.ReviewDtos.GroupView;
+import com.mathworksheet.review.ReviewDtos.HoldRequest;
+import com.mathworksheet.review.ReviewDtos.LineHint;
+import com.mathworksheet.review.ReviewDtos.RegionView;
+import com.mathworksheet.review.ReviewDtos.ReviewEdit;
+import com.mathworksheet.review.ReviewDtos.ReviewSummary;
+import com.mathworksheet.review.ReviewDtos.ReviewView;
+import com.mathworksheet.review.ReviewDtos.TextMark;
+import com.mathworksheet.split.BodyCutter;
+import com.mathworksheet.split.BodyCutter.Piece;
+import com.mathworksheet.split.Box;
+import com.mathworksheet.split.OcrPage;
+import com.mathworksheet.split.OcrPage.Line;
+import com.mathworksheet.worksheet.domain.ProblemSnapshot;
+import com.mathworksheet.worksheet.pandoc.PandocException;
+import com.mathworksheet.worksheet.service.SnapshotFactory;
+
+/**
+ * 사람 검수(설계서 5장 4단계)와 시험 변환(5단계).
+ * <ul>
+ *   <li>본문은 선생님이 고친 그대로 저장한다. 자동으로 정리·보정하지 않는다</li>
+ *   <li>저장할 때 화면이 불러온 version과 비교해 다른 선생님의 수정을 덮어쓰지 않는다(409)</li>
+ *   <li>"검수 완료"는 필수 입력을 확인하고 저장한 뒤 시험 변환을 한다. Pandoc 실행(0.2~0.5초)은 트랜잭션 밖에서 한다</li>
+ * </ul>
+ */
+@Service
+public class ReviewService {
+
+    static final double LOW_CONFIDENCE = 0.9;
+    static final int LIST_LIMIT = 200;
+    static final int PREVIEW_LENGTH = 60;
+
+    private final ProblemRepository problems;
+    private final TagRepository tags;
+    private final SourceImageRepository images;
+    private final OcrResultRepository results;
+    private final SnapshotFactory snapshots;
+    private final TrialConverter converter;
+    private final TransactionTemplate tx;
+    private final TransactionTemplate readOnly;
+
+    public ReviewService(ProblemRepository problems, TagRepository tags, SourceImageRepository images,
+                         OcrResultRepository results, SnapshotFactory snapshots, TrialConverter converter,
+                         PlatformTransactionManager transactionManager) {
+        this.problems = problems;
+        this.tags = tags;
+        this.images = images;
+        this.results = results;
+        this.snapshots = snapshots;
+        this.converter = converter;
+        this.tx = new TransactionTemplate(transactionManager);
+        this.readOnly = new TransactionTemplate(transactionManager);
+        this.readOnly.setReadOnly(true);
+    }
+
+    // ---------- 조회 ----------
+
+    /** 다음 검수 대기 문제. 이 문제 뒤에 없으면 처음부터 */
+    public Long nextId(Long afterId) {
+        return readOnly.execute(s -> problems
+                .findFirstByReviewStatusAndDeletedAtIsNullAndIdGreaterThanOrderByIdAsc(ReviewStatus.REVIEW_PENDING,
+                        afterId == null ? 0L : afterId)
+                .or(() -> problems.findFirstByReviewStatusAndDeletedAtIsNullAndIdGreaterThanOrderByIdAsc(
+                        ReviewStatus.REVIEW_PENDING, 0L))
+                .filter(p -> !p.getId().equals(afterId))
+                .map(Problem::getId)
+                .orElse(null));
+    }
+
+    public List<ReviewSummary> list(ReviewStatus status) {
+        return readOnly.execute(s -> problems
+                .findByReviewStatusAndDeletedAtIsNullOrderByIdAsc(status, PageRequest.of(0, LIST_LIMIT)).stream()
+                .map(p -> new ReviewSummary(p.getId(), p.getReviewStatus(), p.getTextbook(), p.getOriginalNumber(),
+                        preview(p.getBodyMarkdown()), p.getHoldMemo(), p.getUpdatedAt()))
+                .toList());
+    }
+
+    public ReviewView get(Long id) {
+        record Loaded(ReviewView view, ProblemSnapshot snapshot) {
+        }
+        Loaded loaded = readOnly.execute(s -> {
+            Problem p = find(id);
+            return new Loaded(view(p), p.getReviewStatus() == ReviewStatus.CONVERT_ERROR ? snapshots.of(p) : null);
+        });
+        if (loaded.snapshot() == null) {
+            return loaded.view();
+        }
+        // 어떤 수식이 문제인지 다시 변환해 알려준다(저장하지 않는 값)
+        List<String> failed = tryConvert(loaded.snapshot()).failedMath();
+        ReviewView v = loaded.view();
+        return new ReviewView(v.id(), v.version(), v.status(), v.holdMemo(), v.type(), v.textbook(), v.grade(), v.page(),
+                v.originalNumber(), v.bodyMarkdown(), v.choices(), v.answer(), v.answerStatus(), v.tags(), v.group(),
+                v.regions(), v.figures(), v.lowConfidence(), v.marks(), failed, v.notices());
+    }
+
+    // ---------- 저장·보류·완료 ----------
+
+    /** Ctrl+S. 완료된 문제의 본문을 고쳤으면 시험 변환을 다시 한다(설계서 5장 "완료 → 시험 변환") */
+    public ReviewView save(Long id, ReviewEdit request) {
+        record Saved(boolean recheck, Long version, ProblemSnapshot snapshot) {
+        }
+        Saved saved = tx.execute(s -> {
+            Problem p = find(id);
+            boolean changed = apply(p, request, false);
+            problems.flush();
+            boolean recheck = changed && p.getReviewStatus() == ReviewStatus.DONE;
+            return new Saved(recheck, p.getVersion(), recheck ? snapshots.of(p) : null);
+        });
+        if (saved.recheck()) {
+            applyConversion(id, saved.version(), tryConvert(saved.snapshot()));
+        }
+        return readOnly.execute(s -> view(find(id)));
+    }
+
+    public ReviewView hold(Long id, HoldRequest request) {
+        tx.executeWithoutResult(s -> {
+            Problem p = find(id);
+            checkVersion(p, request.version());
+            p.hold(request.memo());
+        });
+        return readOnly.execute(s -> view(find(id)));
+    }
+
+    /**
+     * 검수 완료(Ctrl+Enter): 필수 입력 확인 → 저장 → 시험 변환 → 완료 또는 수식 변환 오류.
+     * 변환이 실패한 문제는 문제은행에 보이지 않는다(담기 차단).
+     */
+    public CompleteResult complete(Long id, ReviewEdit request) {
+        record Saved(Long version, ProblemSnapshot snapshot) {
+        }
+        Saved saved = tx.execute(s -> {
+            Problem p = find(id);
+            if (p.getReviewStatus() == ReviewStatus.DONE) {
+                throw ApiException.badRequest("이미 검수를 마친 문제입니다. 고칠 내용은 '저장'을 눌러 주세요.");
+            }
+            apply(p, request, true);
+            requireComplete(p, request);
+            problems.flush();
+            return new Saved(p.getVersion(), snapshots.of(p));
+        });
+        TrialConverter.Result result = tryConvert(saved.snapshot());
+        ReviewStatus status = applyConversion(id, saved.version(), result);
+        return new CompleteResult(id, status, result.failedMath(), nextId(id));
+    }
+
+    private TrialConverter.Result tryConvert(ProblemSnapshot snapshot) {
+        try {
+            return converter.convert(snapshot);
+        } catch (PandocException e) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "수식을 확인하는 변환을 하지 못했습니다. 고친 내용은 저장되었으니 잠시 뒤 다시 '검수 완료'를 눌러 주세요.");
+        }
+    }
+
+    /** 변환하는 사이 다른 선생님이 고쳤으면 그 저장이 다시 판단하므로 상태를 건드리지 않는다 */
+    private ReviewStatus applyConversion(Long id, Long version, TrialConverter.Result result) {
+        return tx.execute(s -> {
+            Problem p = find(id);
+            if (!Objects.equals(p.getVersion(), version)) {
+                return p.getReviewStatus();
+            }
+            if (result.ok()) {
+                p.completeReview();
+            } else {
+                p.markConvertError();
+            }
+            return p.getReviewStatus();
+        });
+    }
+
+    /** @return 본문이나 보기가 바뀌었는지 */
+    private boolean apply(Problem p, ReviewEdit r, boolean completing) {
+        checkVersion(p, r.version());
+        ProblemGroup group = p.getGroup();
+        if (r.groupStem() != null && group != null && !r.groupStem().equals(group.getStemMarkdown())) {
+            if (!Objects.equals(group.getVersion(), r.groupVersion())) {
+                throw ApiException.conflict();
+            }
+            group.editStem(r.groupStem());
+        }
+        boolean changed = p.edit(r.type(), r.bodyMarkdown(), r.choices() == null ? List.of() : r.choices(), r.page());
+        if (r.answerLater()) {
+            p.answerLater();
+        } else if (r.answer() != null && !r.answer().isBlank()) {
+            p.enterAnswer(r.answer());
+        } else if (completing) {
+            throw ApiException.badRequest("정답을 입력해 주세요. 나중에 입력하려면 '나중에 입력'을 체크하세요.");
+        } else {
+            p.answerLater();
+        }
+        p.replaceTags(resolveTags(r.tags()));
+        return changed;
+    }
+
+    private void requireComplete(Problem p, ReviewEdit r) {
+        if (p.getBodyMarkdown().isBlank()) {
+            throw ApiException.badRequest("본문이 비어 있습니다.");
+        }
+        if (p.getType() == ProblemType.CHOICE) {
+            int n = p.getChoices().size();
+            if ((n < 4 || n > 5) && !r.confirmChoiceCount()) {
+                throw ApiException.badRequest("보기가 " + n + "개입니다. 객관식 보기는 ①부터 4개나 5개여야 합니다. "
+                        + "맞으면 '그대로 완료'를 눌러 주세요.");
+            }
+            if (p.getAnswer() != null && "①②③④⑤".indexOf(p.getAnswer()) >= n) {
+                throw ApiException.badRequest("정답 " + p.getAnswer() + "에 해당하는 보기가 없습니다.");
+            }
+        }
+    }
+
+    private Set<Tag> resolveTags(List<String> names) {
+        Set<Tag> result = new LinkedHashSet<>();
+        if (names == null) {
+            return result;
+        }
+        for (String name : names) {
+            if (name == null || name.isBlank()) {
+                continue;
+            }
+            String n = name.strip();
+            result.add(tags.findByName(n).orElseGet(() -> tags.save(new Tag(n))));
+        }
+        return result;
+    }
+
+    private static void checkVersion(Problem p, Long version) {
+        if (!Objects.equals(p.getVersion(), version)) {
+            throw ApiException.conflict();
+        }
+    }
+
+    private Problem find(Long id) {
+        return problems.findById(id)
+                .filter(p -> p.getDeletedAt() == null)
+                .orElseThrow(() -> ApiException.notFound("문제를 찾을 수 없습니다. 삭제되었을 수 있습니다."));
+    }
+
+    // ---------- 화면 내용 ----------
+
+    private ReviewView view(Problem p) {
+        Map<Long, SourceImage> imageById = new HashMap<>();
+        Map<Long, OcrPage> pages = new HashMap<>();
+        Set<Long> imageIds = new LinkedHashSet<>();
+        p.getRegions().forEach(r -> imageIds.add(r.getSourceImageId()));
+        images.findAllById(imageIds).forEach(i -> imageById.put(i.getId(), i));
+        for (OcrResult r : results.findByImageIdIn(imageIds)) {
+            pages.put(r.getImage().getId(), OcrPage.parse(r.getRawJson()));
+        }
+
+        List<RegionView> regions = new ArrayList<>();
+        Map<Long, List<Box>> boxesByImage = new HashMap<>();
+        for (ProblemRegion r : p.getRegions()) {
+            SourceImage img = imageById.get(r.getSourceImageId());
+            Box box = new Box(r.getX(), r.getY(), r.getWidth(), r.getHeight());
+            regions.add(new RegionView(r.getSourceImageId(), PhotoRegistrationService.imageUrl(r.getSourceImageId()),
+                    img == null ? null : img.getWidth(), img == null ? null : img.getHeight(), box));
+            boxesByImage.computeIfAbsent(r.getSourceImageId(), k -> new ArrayList<>()).add(box);
+        }
+
+        List<LineHint> figures = new ArrayList<>();
+        List<LineHint> lowConfidence = new ArrayList<>();
+        List<Piece> pieces = new ArrayList<>();
+        boxesByImage.forEach((imageId, boxes) -> {
+            OcrPage page = pages.get(imageId);
+            if (page == null) {
+                return;
+            }
+            pieces.add(new Piece(imageId, page, boxes));
+            for (Line l : page.lines()) {
+                if (l.box() == null || boxes.stream().noneMatch(b -> b.containsCenterOf(l.box()))) {
+                    continue;
+                }
+                if (l.isFigure()) {
+                    figures.add(new LineHint(imageId, l.box(), "", l.confidence()));
+                } else if (l.isContent() && l.confidence() < LOW_CONFIDENCE && !l.text().isBlank()) {
+                    lowConfidence.add(new LineHint(imageId, l.box(), l.text().strip(), l.confidence()));
+                }
+            }
+        });
+
+        List<TextMark> marks = new ArrayList<>();
+        ReviewMarks.find(p.getBodyMarkdown()).forEach(m -> marks.add(new TextMark("body", m.start(), m.end(), m.reason())));
+        for (int i = 0; i < p.getChoices().size(); i++) {
+            String field = "choice" + (i + 1);
+            ReviewMarks.find(p.getChoices().get(i).getContentMarkdown())
+                    .forEach(m -> marks.add(new TextMark(field, m.start(), m.end(), m.reason())));
+        }
+
+        GroupView group = null;
+        if (p.getGroup() != null) {
+            ProblemGroup g = p.getGroup();
+            ReviewMarks.find(g.getStemMarkdown())
+                    .forEach(m -> marks.add(new TextMark("groupStem", m.start(), m.end(), m.reason())));
+            group = new GroupView(g.getId(), g.getVersion(), g.getStemMarkdown(), p.getGroupOrder(),
+                    (int) problems.countByGroupIdAndDeletedAtIsNull(g.getId()));
+        }
+
+        return new ReviewView(p.getId(), p.getVersion(), p.getReviewStatus(), p.getHoldMemo(), p.getType(),
+                p.getTextbook(), p.getGrade(), p.getPage(), p.getOriginalNumber(), p.getBodyMarkdown(),
+                p.getChoices().stream().map(c -> c.getContentMarkdown()).toList(), p.getAnswer(), p.getAnswerStatus(),
+                p.getTags().stream().map(Tag::getName).toList(), group, regions, figures, lowConfidence, marks,
+                List.of(), notices(p, pieces));
+    }
+
+    private static List<String> notices(Problem p, List<Piece> pieces) {
+        List<String> notices = new ArrayList<>();
+        if (p.getReviewStatus() == ReviewStatus.REVIEW_PENDING && !pieces.isEmpty()) {
+            // 나누기 확정 때와 같은 방법으로 원문을 다시 잘라 보기를 어떻게 찾았는지 본다
+            String body = BodyCutter.cut(pieces, false).body();
+            if (ProblemStructurer.structure(body).style() == ProblemStructurer.ChoiceStyle.PARENTHESIZED) {
+                notices.add("(1)~(5)를 보기 ①~⑤로 인식했습니다. 소문항이 아닌지 확인해 주세요.");
+            }
+        }
+        int n = p.getChoices().size();
+        if (p.getType() == ProblemType.CHOICE && (n < 4 || n > 5)) {
+            notices.add("보기가 " + n + "개입니다. 객관식 보기는 ①부터 4개나 5개여야 합니다.");
+        }
+        if (p.getRegions().isEmpty()) {
+            notices.add("원본 사진 영역이 없는 문제입니다.");
+        }
+        return notices;
+    }
+
+    private static String preview(String body) {
+        String oneLine = body.replace('\n', ' ');
+        return oneLine.length() <= PREVIEW_LENGTH ? oneLine : oneLine.substring(0, PREVIEW_LENGTH) + "…";
+    }
+}

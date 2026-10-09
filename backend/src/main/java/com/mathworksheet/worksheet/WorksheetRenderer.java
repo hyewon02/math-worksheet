@@ -18,7 +18,7 @@ import com.mathworksheet.worksheet.pandoc.PandocRunner;
  */
 public class WorksheetRenderer {
 
-    static final String MANUSCRIPT_FORMAT = "markdown+tex_math_single_backslash";
+    public static final String MANUSCRIPT_FORMAT = "markdown+tex_math_single_backslash";
 
     private final PandocRunner pandoc;
     private final PlaceholderFiller filler;

@@ -68,7 +68,9 @@ bash .claude/skills/build-test/scripts/run_tests.sh
 3. 산출물 자기 검증(미리보기, 리포트) 후 완료 기준 충족 여부를 보고하고 사용자 확인을 받는다.
 4. 개발 일지 `docs/devlog/YYYY-MM-DD-주제.md`를 쓰고 `docs/devlog/README.md` 목록에 추가한다. 백엔드 포트폴리오·면접 참고용이므로 결정 이유, 고려한 대안, 겪은 문제(증상→원인→해결), 예상 면접 질문을 남긴다. 양식은 `docs/devlog/README.md`.
 
-현재 단계: **로드맵 2단계 Word 생성 검증 진행 중**. 생성·검증 파이프라인(Java `com.mathworksheet.worksheet`)과 내장 형식 1종(내신형 2단) 완료, 학원 시험지 샘플을 받으면 형식 2~3종으로 늘린다. 4단계 중 데이터 모델(Flyway V1)과 문제은행·문제지 API(화면 제외)를 앞당겨 완료(설계서 13장 10-06). **1단계 OCR·분할 검증 완료(10-09)** → 다음은 3단계 검수 화면. 측정 결과와 채택한 설계 변경은 설계서 5·9·11·13장과 개발 일지 2026-10-09.
+현재 단계: **로드맵 2단계 Word 생성 검증 진행 중**. 생성·검증 파이프라인(Java `com.mathworksheet.worksheet`)과 내장 형식 1종(내신형 2단) 완료, 학원 시험지 샘플을 받으면 형식 2~3종으로 늘린다. 4단계 중 데이터 모델(Flyway V1)과 문제은행·문제지 API(화면 제외)를 앞당겨 완료(설계서 13장 10-06). **1단계 OCR·분할 검증 완료(10-09)**. **3단계 검수 화면: 백엔드(사진 등록·OCR 대기열·나누기·검수·시험 변환 API) 구현(10-09)** → 다음은 3단계 화면(사진 등록, 작업 현황, 나누기, 문제별 검수). 결정은 설계서 13장, 개발 일지 2026-10-09-review-backend.
+
+- 실제 원문으로 앱 전체 흐름 확인(Mathpix 호출 없음): `./gradlew bootRun --args='--app.ocr.engine=replay --app.ocr.replay-dir=<절대경로>/output/ocr-eval/cache --app.data-dir=<임시 폴더>'`. 데이터 폴더를 따로 주어 `%APPDATA%`와 섞지 않는다.
 
 - 샘플 데이터로 실행: `./gradlew bootRun --args='--spring.profiles.active=dev'`(문제은행이 비어 있으면 `worksheet/samples/sample-01.problems.json` 12문제를 넣는다)
 - OCR 측정: `mathpix-ocr`(호출, 장수 제한·같은 사진 재호출 금지), `split-eval`(라벨 `samples/labels/`와 비교). Mathpix를 부르는 테스트는 가짜 서버만 쓴다.

@@ -114,4 +114,20 @@ class ProblemSplitterTest {
         l.set("cnt", json.valueToTree(List.of(List.of(0, top), List.of(100, top), List.of(100, top + 30), List.of(0, top + 30))));
         return l;
     }
+
+    @Test
+    void 번호_머리는_앞_줄바꿈과_글머리_기호부터_뒤_공백까지다() {
+        assertThat(ProblemSplitter.numberPrefix("\n\n04 삼각형"))
+                .hasValue(new ProblemSplitter.NumberPrefix(ProblemSplitter.Kind.PROBLEM, "04", 5));
+        assertThat(ProblemSplitter.numberPrefix("\n- 문제 4 다음 표는"))
+                .hasValue(new ProblemSplitter.NumberPrefix(ProblemSplitter.Kind.PROBLEM, "4", 8));
+        assertThat(ProblemSplitter.numberPrefix("12.\\(x\\)의 값"))
+                .hasValue(new ProblemSplitter.NumberPrefix(ProblemSplitter.Kind.PROBLEM, "12", 3));
+        assertThat(ProblemSplitter.numberPrefix("[3~4] 다음 글"))
+                .hasValue(new ProblemSplitter.NumberPrefix(ProblemSplitter.Kind.GROUP, "[3~4]", 6));
+        // 혼자 있는 숫자, 소수, 예제는 번호가 아니다
+        assertThat(ProblemSplitter.numberPrefix("59")).isEmpty();
+        assertThat(ProblemSplitter.numberPrefix("2.11 정답")).isEmpty();
+        assertThat(ProblemSplitter.numberPrefix("예제 3 다음")).isEmpty();
+    }
 }

@@ -15,4 +15,9 @@ public interface OcrEngine {
      * @throws OcrException 호출 실패. 인증·결제 오류는 retryable=false
      */
     OcrResponse recognize(Path image);
+
+    /** 요금이 드는 호출인지. 사용량 집계에 쓴다(개발용 재생 엔진은 false) */
+    default boolean billable() {
+        return true;
+    }
 }

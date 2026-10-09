@@ -50,6 +50,7 @@ public class MathpixOcrEngine implements OcrEngine {
     private final URI endpoint;
     private final Duration timeout;
     private final ObjectMapper json = new ObjectMapper();
+    private static final ObjectMapper READER = new ObjectMapper();
 
     public MathpixOcrEngine(Supplier<Optional<MathpixCredentials>> credentials, HttpClient http, URI endpoint,
                             Duration timeout) {
@@ -67,7 +68,7 @@ public class MathpixOcrEngine implements OcrEngine {
     @Override
     public OcrResponse recognize(Path image) {
         MathpixCredentials key = credentials.get().orElseThrow(() ->
-                new OcrException("Mathpix 키가 설정되지 않았습니다. 설정 화면에서 키를 입력해 주세요.", false, null));
+                OcrException.keyProblem("Mathpix 키가 설정되지 않았습니다. 설정 화면에서 키를 입력해 주세요."));
 
         String boundary = "----mathworksheet-" + UUID.randomUUID();
         HttpRequest request;
@@ -95,9 +96,9 @@ public class MathpixOcrEngine implements OcrEngine {
         return parse(response.statusCode(), response.body());
     }
 
-    OcrResponse parse(int status, String body) {
+    static OcrResponse parse(int status, String body) {
         if (status == 401 || status == 403) {
-            throw new OcrException("Mathpix 키가 맞지 않거나 사용이 중지되었습니다. 설정 화면에서 키를 확인해 주세요.", false, null);
+            throw OcrException.keyProblem("Mathpix 키가 맞지 않거나 사용이 중지되었습니다. 설정 화면에서 키를 확인해 주세요.");
         }
         if (status == 429) {
             throw new OcrException("Mathpix 사용 한도를 넘었습니다. 잠시 뒤 다시 시도하거나 콘솔에서 한도를 확인해 주세요.", true, null);
@@ -107,7 +108,7 @@ public class MathpixOcrEngine implements OcrEngine {
         }
         JsonNode root;
         try {
-            root = json.readTree(body);
+            root = READER.readTree(body);
         } catch (JsonProcessingException e) {
             throw new OcrException("Mathpix 응답을 읽을 수 없습니다(HTTP " + status + ").", status != 200, e);
         }

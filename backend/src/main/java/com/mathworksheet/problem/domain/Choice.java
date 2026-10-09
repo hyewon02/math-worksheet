@@ -45,6 +45,10 @@ public class Choice {
         this.imageType = imageType;
     }
 
+    void changeContent(String contentMarkdown) {
+        this.contentMarkdown = contentMarkdown;
+    }
+
     public int getNumber() {
         return number;
     }

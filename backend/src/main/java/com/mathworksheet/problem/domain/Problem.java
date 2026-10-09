@@ -121,6 +121,10 @@ public class Problem {
     @OrderBy("sortOrder")
     private List<Figure> figures = new ArrayList<>();
 
+    @OneToMany(mappedBy = "problem", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("sortOrder")
+    private List<ProblemRegion> regions = new ArrayList<>();
+
     @ManyToMany
     @JoinTable(name = "problem_tag",
             joinColumns = @JoinColumn(name = "problem_id"),
@@ -169,6 +173,82 @@ public class Problem {
 
     public void addTag(Tag tag) {
         tags.add(tag);
+    }
+
+    public void addRegion(Long sourceImageId, int x, int y, int width, int height) {
+        regions.add(new ProblemRegion(this, sourceImageId, x, y, width, height, regions.size() + 1));
+    }
+
+    // ---------- 검수(설계서 5장 4단계) ----------
+
+    /**
+     * 검수 화면의 저장. 본문은 사람이 고친 그대로 저장한다(정리·보정하지 않음).
+     *
+     * @return 본문이나 보기가 바뀌었으면 true(완료된 문제는 시험 변환을 다시 해야 한다)
+     */
+    public boolean edit(ProblemType type, String bodyMarkdown, List<String> choiceContents, Integer page) {
+        boolean contentChanged = !bodyMarkdown.equals(this.bodyMarkdown) || !choiceContents.equals(choiceContents());
+        this.type = type;
+        this.bodyMarkdown = bodyMarkdown;
+        this.page = page;
+        replaceChoices(choiceContents);
+        if (contentChanged) {
+            // 보기만 바뀌면 문제 행이 바뀌지 않아 @PreUpdate가 돌지 않는다
+            refreshSearchText();
+        }
+        return contentChanged;
+    }
+
+    public void replaceTags(Set<Tag> newTags) {
+        tags.clear();
+        tags.addAll(newTags);
+    }
+
+    /** 판단이 안 서는 문제는 보류와 한 줄 메모를 남긴다. 누구든 이어서 처리한다 */
+    public void hold(String memo) {
+        requireReviewable();
+        this.reviewStatus = ReviewStatus.ON_HOLD;
+        this.holdMemo = memo == null ? null : memo.strip();
+    }
+
+    /** 시험 변환에서 Word 수식으로 바꿀 수 없는 수식이 나옴. 고칠 때까지 문제은행에 담을 수 없다 */
+    public void markConvertError() {
+        this.reviewStatus = ReviewStatus.CONVERT_ERROR;
+    }
+
+    public boolean isUnderReview() {
+        return reviewStatus == ReviewStatus.REVIEW_PENDING || reviewStatus == ReviewStatus.ON_HOLD
+                || reviewStatus == ReviewStatus.CONVERT_ERROR;
+    }
+
+    private void requireReviewable() {
+        if (!isUnderReview()) {
+            throw ApiException.badRequest("이미 검수를 마친 문제입니다.");
+        }
+    }
+
+    /**
+     * 보기를 번호 순서대로 바꾼다. 행을 지우고 다시 넣으면 Hibernate가 INSERT를 DELETE보다 먼저 실행해
+     * (problem_id, number) 유일 제약에 걸리므로, 같은 번호는 내용만 고치고 남는 번호만 지운다.
+     */
+    private void replaceChoices(List<String> contents) {
+        if (contents.size() > 5) {
+            throw ApiException.badRequest("보기는 5개까지 넣을 수 있습니다.");
+        }
+        for (int i = 0; i < contents.size(); i++) {
+            if (i < choices.size()) {
+                choices.get(i).changeContent(contents.get(i));
+            } else {
+                choices.add(new Choice(this, i + 1, contents.get(i), false));
+            }
+        }
+        while (choices.size() > contents.size()) {
+            choices.remove(choices.size() - 1);
+        }
+    }
+
+    private List<String> choiceContents() {
+        return choices.stream().map(Choice::getContentMarkdown).toList();
     }
 
     /**
@@ -292,5 +372,17 @@ public class Problem {
 
     public Set<Tag> getTags() {
         return tags;
+    }
+
+    public List<ProblemRegion> getRegions() {
+        return regions;
+    }
+
+    public String getHoldMemo() {
+        return holdMemo;
+    }
+
+    public LocalDateTime getUpdatedAt() {
+        return updatedAt;
     }
 }

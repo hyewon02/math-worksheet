@@ -3,6 +3,7 @@ package com.mathworksheet.problem.controller;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -21,7 +22,9 @@ import org.springframework.web.bind.annotation.RestController;
 import com.mathworksheet.common.ApiException;
 import com.mathworksheet.common.PageResponse;
 import com.mathworksheet.problem.domain.ProblemType;
+import com.mathworksheet.problem.domain.Tag;
 import com.mathworksheet.problem.repository.FigureRepository;
+import com.mathworksheet.problem.repository.TagRepository;
 import com.mathworksheet.problem.service.ProblemDtos.AnswerUpdate;
 import com.mathworksheet.problem.service.ProblemDtos.ProblemView;
 import com.mathworksheet.problem.service.ProblemDtos.SearchCondition;
@@ -37,11 +40,13 @@ public class ProblemController {
     private final ProblemService service;
     private final FigureRepository figures;
     private final ImageStorage images;
+    private final TagRepository tags;
 
-    public ProblemController(ProblemService service, FigureRepository figures, ImageStorage images) {
+    public ProblemController(ProblemService service, FigureRepository figures, ImageStorage images, TagRepository tags) {
         this.service = service;
         this.figures = figures;
         this.images = images;
+        this.tags = tags;
     }
 
     /** 문제은행 목록. 예: /api/problems?textbook=쎈&type=CHOICE&q=등비수열&page=0&size=20 */
@@ -65,6 +70,13 @@ public class ProblemController {
     @PatchMapping("/problems/{id}/answer")
     public ProblemView updateAnswer(@PathVariable Long id, @Valid @RequestBody AnswerUpdate request) {
         return service.updateAnswer(id, request);
+    }
+
+    /** 태그 자동완성(설계서 5장 4단계: 이전 태그를 자동완성) */
+    @GetMapping("/tags")
+    @Transactional(readOnly = true)
+    public List<String> tags(@RequestParam(defaultValue = "") String q) {
+        return tags.findTop20ByNameContainingOrderByNameAsc(q.strip()).stream().map(Tag::getName).toList();
     }
 
     /** 문제 카드·미리보기에 쓰는 그림 */

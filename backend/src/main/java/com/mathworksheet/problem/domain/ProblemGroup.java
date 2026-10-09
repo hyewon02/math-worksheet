@@ -54,6 +54,11 @@ public class ProblemGroup {
         this.stemMarkdown = stemMarkdown;
     }
 
+    /** 검수 화면에서 공통 지문을 고친다. 사람이 고친 그대로 저장한다 */
+    public void editStem(String stemMarkdown) {
+        this.stemMarkdown = stemMarkdown;
+    }
+
     public Long getId() {
         return id;
     }

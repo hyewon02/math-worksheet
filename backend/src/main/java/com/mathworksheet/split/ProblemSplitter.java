@@ -113,6 +113,49 @@ public class ProblemSplitter {
         return null;
     }
 
+    /**
+     * 줄 첫머리의 문제 번호(본문에서 떼어 원번호 칸으로 옮길 부분).
+     *
+     * @param kind   PROBLEM 또는 GROUP(예제는 문제가 아니므로 돌려주지 않는다)
+     * @param number 원번호 칸에 넣는 값: 문제는 숫자("04", "1203"), 묶음은 "[3~4]"
+     * @param length 원문에서 앞 공백·글머리 기호·번호·뒤 공백까지의 글자 수. 이 길이만큼 잘라내면 나머지가 본문이다
+     */
+    public record NumberPrefix(Kind kind, String number, int length) {
+    }
+
+    /** 글자만 보고 판단한다(줄 종류·손글씨 여부는 호출하는 쪽이 거른다). 글자는 바꾸지 않는다 */
+    public static java.util.Optional<NumberPrefix> numberPrefix(String text) {
+        int start = 0;
+        while (start < text.length() && Character.isWhitespace(text.charAt(start))) {
+            start++;
+        }
+        Matcher bullet = BULLET.matcher(text).region(start, text.length());
+        if (bullet.lookingAt()) {
+            start = bullet.end();
+        }
+        String rest = text.substring(start);
+        Matcher m;
+        Kind kind;
+        String number;
+        if ((m = GROUP.matcher(rest)).find()) {
+            kind = Kind.GROUP;
+            number = "[" + m.group(1) + "~" + m.group(2) + "]";
+        } else if ((m = LABELED.matcher(rest)).find() || (m = DOTTED.matcher(rest)).find()) {
+            kind = Kind.PROBLEM;
+            number = m.group(1);
+        } else if ((m = SPACED.matcher(rest)).find()) {
+            kind = Kind.PROBLEM;
+            number = m.group(1);
+        } else {
+            return java.util.Optional.empty();
+        }
+        int end = start + m.end();
+        while (end < text.length() && (text.charAt(end) == ' ' || text.charAt(end) == '\t')) {
+            end++;
+        }
+        return java.util.Optional.of(new NumberPrefix(kind, number, end));
+    }
+
     private static int top(JsonNode cnt) {
         int min = Integer.MAX_VALUE;
         for (JsonNode p : cnt) {
