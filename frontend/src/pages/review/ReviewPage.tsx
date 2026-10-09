@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError, query } from '../../api/client'
 import type { Box, CompleteResult, FigureResult, ProblemType, ReviewEdit, ReviewView } from '../../api/types'
 import { renderMarkdown } from '../../preview/render'
 import MarkdownEditor, { type EditorHandle } from './MarkdownEditor'
-import MathEditDialog from './MathEditDialog'
 import OriginalView from './OriginalView'
+
+// 수식 편집기(MathLive)는 크므로 수식을 처음 누를 때 불러온다
+const MathEditDialog = lazy(() => import('./MathEditDialog'))
 
 const CIRCLED = ['①', '②', '③', '④', '⑤']
 const WIDE = 1600
@@ -459,7 +461,11 @@ export default function ReviewPage() {
 
       <MetaForm form={form} view={view} update={update} />
 
-      {mathEdit && <MathEditDialog tex={mathEdit.tex} onSave={applyMath} onClose={() => setMathEdit(null)} />}
+      {mathEdit && (
+        <Suspense fallback={<div className="dialog-backdrop"><div className="dialog">수식 편집기를 불러오는 중…</div></div>}>
+          <MathEditDialog tex={mathEdit.tex} onSave={applyMath} onClose={() => setMathEdit(null)} />
+        </Suspense>
+      )}
       {cropBox && <CropDialog groupAvailable={view.group != null} onCancel={() => setCropBox(null)} onSave={crop} />}
       {pendingFile && (
         <CropDialog
@@ -629,29 +635,6 @@ function CropDialog(p: { upload?: boolean; groupAvailable: boolean; onCancel: ()
           <button onClick={p.onCancel}>취소</button>
         </div>
       </div>
-    </div>
-  )
-}
-
-/** /review: 다음 검수 대기 문제로 */
-export function ReviewNext() {
-  const navigate = useNavigate()
-  const [empty, setEmpty] = useState(false)
-  useEffect(() => {
-    api
-      .get<{ id: number | null }>('/api/review/next')
-      .then((r) => (r.id ? navigate(`/review/problem/${r.id}`, { replace: true }) : setEmpty(true)))
-      .catch(() => setEmpty(true))
-  }, [navigate])
-  return (
-    <div className="page">
-      {empty ? (
-        <p>
-          검수할 문제가 없습니다. <Link to="/jobs">작업 현황</Link>에서 나누기 대기를 확인해 주세요.
-        </p>
-      ) : (
-        '다음 문제를 찾는 중…'
-      )}
     </div>
   )
 }

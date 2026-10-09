@@ -219,6 +219,9 @@ class PhotoToReviewScenarioTest {
             mvc.perform(post("/api/batches/{id}/ocr", batchId))
                     .andExpect(jsonPath("$.started").value(false))
                     .andExpect(jsonPath("$.needsConfirm").value(true));
+            // 취소하면 등록만 남고, 최근 등록 목록이 시작 안 한 사진 수를 알려준다(나중에 시작할 수 있게)
+            mvc.perform(get("/api/batches"))
+                    .andExpect(jsonPath("$[?(@.id == " + batchId + ")].ocrNotStarted").value(1));
             mvc.perform(post("/api/batches/{id}/ocr", batchId).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"confirmOverLimit\": true}"))
                     .andExpect(jsonPath("$.started").value(true));

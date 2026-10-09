@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import JobsPage from './pages/JobsPage'
 import UploadPage from './pages/UploadPage'
-import ReviewPage, { ReviewNext } from './pages/review/ReviewPage'
-import SplitPage from './pages/split/SplitPage'
+import ReviewNext from './pages/review/ReviewNext'
+
+// 검수·나누기 화면은 수식 편집기(MathLive)·본문 편집기(CodeMirror)가 무거워 처음 열 때 불러온다
+const ReviewPage = lazy(() => import('./pages/review/ReviewPage'))
+const SplitPage = lazy(() => import('./pages/split/SplitPage'))
 
 // 화면 8개(7장). 사진 등록·작업 현황·검수는 문제은행을 채우고, 나머지는 문제은행만으로 문제지를 만든다.
 const screens = [
@@ -45,6 +48,7 @@ export default function App() {
         <span className="server-status">{server}</span>
       </nav>
       <main className="main">
+        <Suspense fallback={<p className="help">화면을 불러오는 중…</p>}>
         <Routes>
           <Route path="/" element={<Navigate to="/bank" replace />} />
           <Route path="/review/split/:batchId" element={<SplitPage />} />
@@ -53,6 +57,7 @@ export default function App() {
             <Route key={s.path} path={s.path} element={built[s.path] ?? <h1>{s.title}</h1>} />
           ))}
         </Routes>
+        </Suspense>
       </main>
     </div>
   )

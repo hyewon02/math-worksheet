@@ -270,20 +270,11 @@ function AfterRegister({ batch, onNew }: { batch: BatchView; onNew: () => void }
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const start = async (confirmOverLimit: boolean) => {
+  const start = async () => {
     setError(null)
     setBusy(true)
     try {
-      const r = await api.post<OcrStartResult>(`/api/batches/${batch.id}/ocr`, { confirmOverLimit })
-      if (r.needsConfirm && !confirmOverLimit) {
-        if (window.confirm(r.message)) {
-          await start(true)
-          return
-        }
-        setResult({ ...r, message: '글자 읽기를 시작하지 않았습니다. 등록은 그대로 남아 있어 나중에 시작할 수 있습니다.' })
-      } else {
-        setResult(r)
-      }
+      setResult(await startOcr(batch.id))
     } catch (e) {
       setError((e as ApiError).message)
     } finally {
@@ -299,7 +290,7 @@ function AfterRegister({ batch, onNew }: { batch: BatchView; onNew: () => void }
       <SkippedList skipped={batch.skipped} />
       <EstimateLine estimate={batch.estimate} />
       {!result?.started && (
-        <button className="primary" onClick={() => start(false)} disabled={busy || batch.estimate.newImages === 0}>
+        <button className="primary" onClick={start} disabled={busy || batch.estimate.newImages === 0}>
           글자 읽기 시작
         </button>
       )}
@@ -312,6 +303,19 @@ function AfterRegister({ batch, onNew }: { batch: BatchView; onNew: () => void }
       </div>
     </section>
   )
+}
+
+/**
+ * 글자 읽기 시작. 이번 달 예상 요금이 월 한도를 넘게 되면 확인 창을 띄우고(설계서 5장 1단계),
+ * 취소하면 등록만 남는다(최근 등록 목록에서 나중에 시작할 수 있다).
+ */
+async function startOcr(batchId: number): Promise<OcrStartResult> {
+  const r = await api.post<OcrStartResult>(`/api/batches/${batchId}/ocr`, { confirmOverLimit: false })
+  if (!r.needsConfirm) return r
+  if (window.confirm(r.message)) {
+    return api.post<OcrStartResult>(`/api/batches/${batchId}/ocr`, { confirmOverLimit: true })
+  }
+  return { ...r, message: '글자 읽기를 시작하지 않았습니다. 등록은 남아 있어 최근 등록 목록에서 나중에 시작할 수 있습니다.' }
 }
 
 function SkippedList({ skipped }: { skipped: Skipped[] }) {
@@ -343,13 +347,24 @@ export function EstimateLine({ estimate }: { estimate: Estimate }) {
 
 function RecentBatches() {
   const [list, setList] = useState<BatchSummary[]>([])
+  const [message, setMessage] = useState<string | null>(null)
+  const reload = () => api.get<BatchSummary[]>('/api/batches').then(setList).catch(() => setList([]))
   useEffect(() => {
-    api.get<BatchSummary[]>('/api/batches').then(setList).catch(() => setList([]))
+    reload()
   }, [])
+  const start = async (b: BatchSummary) => {
+    try {
+      setMessage((await startOcr(b.id)).message)
+      reload()
+    } catch (e) {
+      setMessage((e as ApiError).message)
+    }
+  }
   if (list.length === 0) return null
   return (
     <section className="card">
       <h2>최근 등록</h2>
+      {message && <p className="notice">{message}</p>}
       <table className="list">
         <thead>
           <tr>
@@ -377,7 +392,11 @@ function RecentBatches() {
                 {b.splitConfirmed}/{b.images}
               </td>
               <td>
-                <Link to={`/review/split/${b.id}`}>나누기</Link>
+                {b.ocrNotStarted > 0 ? (
+                  <button onClick={() => start(b)}>글자 읽기 시작({b.ocrNotStarted}장)</button>
+                ) : (
+                  <Link to={`/review/split/${b.id}`}>나누기</Link>
+                )}
               </td>
             </tr>
           ))}

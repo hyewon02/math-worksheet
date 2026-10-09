@@ -68,6 +68,8 @@ export interface BatchSummary {
   ocrDone: number
   ocrFailed: number
   splitConfirmed: number
+  /** 글자 읽기를 아직 시작하지 않은 사진 수 */
+  ocrNotStarted: number
 }
 
 export interface OcrStartResult {

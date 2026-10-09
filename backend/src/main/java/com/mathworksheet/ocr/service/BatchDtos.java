@@ -53,8 +53,11 @@ public final class BatchDtos {
     }
 
     /** 최근 등록 목록 한 줄 */
+    /**
+     * @param ocrNotStarted 글자 읽기를 아직 시작하지 않은 사진 수(월 한도 확인에서 취소한 등록 등). 화면이 "글자 읽기 시작"을 보여준다
+     */
     public record BatchSummary(Long id, String textbook, String grade, String folderName, LocalDateTime createdAt,
-                               int images, int ocrDone, int ocrFailed, int splitConfirmed) {
+                               int images, int ocrDone, int ocrFailed, int splitConfirmed, int ocrNotStarted) {
     }
 
     /** @param confirmOverLimit 월 한도를 넘어도 진행(확인 창에서 "진행") */

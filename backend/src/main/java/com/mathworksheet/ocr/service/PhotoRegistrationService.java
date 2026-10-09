@@ -221,7 +221,7 @@ public class PhotoRegistrationService {
             }
             int confirmed = (int) list.stream().filter(SourceImage::isSplitConfirmed).count();
             return new BatchSummary(b.getId(), b.getTextbook(), b.getGrade(), b.getFolderName(), b.getCreatedAt(),
-                    list.size(), done, failed, confirmed);
+                    list.size(), done, failed, confirmed, list.size() - byImage.size());
         }).toList();
     }
 
