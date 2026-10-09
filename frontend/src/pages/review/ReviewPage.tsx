@@ -44,6 +44,7 @@ export default function ReviewPage() {
   const [mathEdit, setMathEdit] = useState<{ field: Field; start: number; end: number; tex: string; display: boolean } | null>(null)
   const [cropping, setCropping] = useState(false)
   const [cropBox, setCropBox] = useState<{ imageId: number; box: Box } | null>(null)
+  const [pendingFile, setPendingFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const bodyEditor = useRef<EditorHandle>(null)
   const stemEditor = useRef<EditorHandle>(null)
@@ -227,11 +228,13 @@ export default function ReviewPage() {
     }
   }
 
-  const upload = async (file: File, groupStem: boolean) => {
+  const upload = async (file: File, displayWidth: number, groupStem: boolean) => {
+    setPendingFile(null)
     const formData = new FormData()
     formData.append('file', file)
     formData.append('version', String(version.current))
     formData.append('groupStem', String(groupStem))
+    formData.append('displayWidth', String(displayWidth))
     try {
       figureDone(await api.post<FigureResult>(`/api/review/problems/${id}/figures/upload`, formData), true)
     } catch (e) {
@@ -266,7 +269,7 @@ export default function ReviewPage() {
 
   if (!view || !form) return <div className="page">{error ? <div className="error">{error}</div> : '불러오는 중…'}</div>
 
-  const figureUrl = (m: string) => view.attachedFigures.find((f) => f.marker === m)?.url
+  const figure = (m: string) => view.attachedFigures.find((f) => f.marker === m)
   const preview = (field: Field, text: string) => (
     <div
       className="rendered"
@@ -280,7 +283,7 @@ export default function ReviewPage() {
         const display = src.startsWith('\\[')
         setMathEdit({ field, start, end, tex: src.slice(2, -2), display })
       }}
-      dangerouslySetInnerHTML={{ __html: renderMarkdown(text, { figureUrl, failedMath: view.failedMath }) }}
+      dangerouslySetInnerHTML={{ __html: renderMarkdown(text, { figure, failedMath: view.failedMath }) }}
     />
   )
 
@@ -298,6 +301,8 @@ export default function ReviewPage() {
 
   const previewPane = (
     <div className="pane preview-pane">
+      <p className="help">문제지 한 단 너비로 보여줍니다. 그림 크기도 문제지와 같은 비율입니다.</p>
+      <div className="sheet-column">
       {form.groupStem != null && (
         <div className="group-stem">
           <div className="label">공통 지문({view.group!.memberCount}문제가 같이 씀)</div>
@@ -315,6 +320,7 @@ export default function ReviewPage() {
           ))}
         </ol>
       )}
+      </div>
       <p className="help">수식을 누르면 고칠 수 있습니다.</p>
     </div>
   )
@@ -412,7 +418,7 @@ export default function ReviewPage() {
                 hidden
                 onChange={(e) => {
                   const f = e.target.files?.[0]
-                  if (f) upload(f, false)
+                  if (f) setPendingFile(f)
                   e.target.value = ''
                 }}
               />
@@ -455,6 +461,14 @@ export default function ReviewPage() {
 
       {mathEdit && <MathEditDialog tex={mathEdit.tex} onSave={applyMath} onClose={() => setMathEdit(null)} />}
       {cropBox && <CropDialog groupAvailable={view.group != null} onCancel={() => setCropBox(null)} onSave={crop} />}
+      {pendingFile && (
+        <CropDialog
+          upload
+          groupAvailable={view.group != null}
+          onCancel={() => setPendingFile(null)}
+          onSave={(width, groupStem) => upload(pendingFile, width, groupStem)}
+        />
+      )}
     </div>
   )
 }
@@ -581,13 +595,13 @@ function FigureList(p: {
   )
 }
 
-function CropDialog(p: { groupAvailable: boolean; onCancel: () => void; onSave: (width: number, groupStem: boolean) => void }) {
+function CropDialog(p: { upload?: boolean; groupAvailable: boolean; onCancel: () => void; onSave: (width: number, groupStem: boolean) => void }) {
   const [width, setWidth] = useState(50)
   const [groupStem, setGroupStem] = useState(false)
   return (
     <div className="dialog-backdrop" onClick={p.onCancel}>
       <div className="dialog" onClick={(e) => e.stopPropagation()}>
-        <h2>그림으로 넣기</h2>
+        <h2>{p.upload ? '그림 파일 넣기' : '그림으로 넣기'}</h2>
         <label>
           문제지에서 크기
           <select value={width} onChange={(e) => setWidth(Number(e.target.value))}>
@@ -604,7 +618,10 @@ function CropDialog(p: { groupAvailable: boolean; onCancel: () => void; onSave: 
             공통 지문의 그림(같은 묶음 문제가 함께 씀)
           </label>
         )}
-        <p className="help">원본 사진 해상도로 잘라 넣고, 편집기 커서 자리에 그림 표시를 넣습니다.</p>
+        <p className="help">
+          {p.upload ? '올린 그림을 넣고' : '원본 사진 해상도로 잘라 넣고'}, 편집기 커서 자리에 그림 표시를 넣습니다. 크기는 넣은 뒤에도
+          ‘넣은 그림’에서 바꿀 수 있습니다.
+        </p>
         <div className="row">
           <button className="primary" onClick={() => p.onSave(width, groupStem)}>
             넣기

@@ -10,9 +10,15 @@ import katex from 'katex'
  * 본문 글자를 바꾸지 않는다. 그리기만 한다.
  */
 
+export interface FigureInfo {
+  url: string
+  /** 문제지 단 너비 대비 %(30/50/80/100). 미리보기도 같은 비율로 그린다 */
+  displayWidth: number
+}
+
 export interface RenderOptions {
-  /** 그림 이름 → 주소. 없으면 "그림 없음" 자리 표시 */
-  figureUrl?: (marker: string) => string | undefined
+  /** 그림 이름 → 주소·크기. 없으면 "그림 없음" 자리 표시 */
+  figure?: (marker: string) => FigureInfo | undefined
   /** 시험 변환에서 Word 수식으로 바뀌지 않은 LaTeX(빨갛게) */
   failedMath?: string[]
 }
@@ -181,10 +187,12 @@ function math(tex: string, display: boolean, span: Span, o: RenderOptions): stri
   return `<span class="${cls}" data-start="${span.start}" data-end="${span.start + span.text.length}"${title}>${rendered}</span>`
 }
 
+/** 문제지처럼 단 너비 대비 비율로 그린다(미리보기 영역 = 한 단) */
 function figure(marker: string, o: RenderOptions): string {
-  const url = o.figureUrl?.(marker)
-  if (!url) return `<span class="figure-missing">[그림 없음: ${escapeHtml(marker)}]</span>`
-  return `<img class="figure" src="${escapeHtml(url)}" alt="${escapeHtml(marker)}" />`
+  const info = o.figure?.(marker)
+  if (!info) return `<span class="figure-missing">[그림 없음: ${escapeHtml(marker)}]</span>`
+  const width = Number.isFinite(info.displayWidth) ? Math.min(100, Math.max(10, info.displayWidth)) : 50
+  return `<img class="figure" src="${escapeHtml(info.url)}" alt="${escapeHtml(marker)}" style="width: ${width}%" />`
 }
 
 // ---------- 표 ----------

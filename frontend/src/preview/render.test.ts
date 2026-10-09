@@ -33,10 +33,17 @@ describe('문제 미리보기', () => {
 
   it('그림 표시는 그림으로, 없는 그림은 자리 표시로 그린다', () => {
     const d = dom(
-      renderMarkdown('[그림:p1_1] 와 [그림:p1_2]', { figureUrl: (m) => (m === 'p1_1' ? '/api/figures/p1_1' : undefined) }),
+      renderMarkdown('[그림:p1_1] 와 [그림:p1_2]', {
+        figure: (m) => (m === 'p1_1' ? { url: '/api/figures/p1_1', displayWidth: 50 } : undefined),
+      }),
     )
     expect(d.querySelector('img')!.getAttribute('src')).toBe('/api/figures/p1_1')
     expect(d.querySelector('.figure-missing')!.textContent).toContain('p1_2')
+  })
+
+  it('그림은 고른 크기(단 너비 대비 %)대로 그린다', () => {
+    const d = dom(renderMarkdown('[그림:p1_1]', { figure: () => ({ url: '/a.png', displayWidth: 30 }) }))
+    expect((d.querySelector('img') as HTMLImageElement).style.width).toBe('30%')
   })
 
   it('LaTeX 표는 칸 합치기와 수식 칸까지 표로 그린다', () => {
