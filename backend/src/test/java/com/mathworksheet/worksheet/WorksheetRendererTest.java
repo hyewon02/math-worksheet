@@ -14,6 +14,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import com.mathworksheet.worksheet.docx.DocxFixtures;
 import com.mathworksheet.worksheet.docx.PlaceholderFiller;
+import com.mathworksheet.worksheet.docx.TableKeepTogether;
+import com.mathworksheet.worksheet.docx.TableKeepTogetherTest;
 import com.mathworksheet.worksheet.pandoc.PandocRunner;
 
 class WorksheetRendererTest {
@@ -100,6 +102,58 @@ class WorksheetRendererTest {
                 assertThat(t.getRows()).hasSize(2);
                 assertThat(t.getRow(1).getCell(1).getText()).isEqualTo("가");
             });
+        }
+    }
+
+    @Test
+    void 묶음_공통_지문의_표가_하위_문제와_같은_단에_오도록_표_칸에_다음_단락과_함께를_건다() throws Exception {
+        PandocRunner pandoc = PandocTestSupport.pandocOrSkip(dir);
+        XWPFDocument template = new XWPFDocument();
+        DocxFixtures.header(template, List.of("{{학원명}} {{시험제목}} {{날짜}}"));
+        DocxFixtures.footer(template, List.of("{{문제지번호}}"));
+        DocxFixtures.save(template, dir.resolve("template.docx"));
+        Files.writeString(dir.resolve("worksheet.md"), """
+                ::: {.group range="4~5"}
+                두 변수 \\(x\\), \\(y\\) 사이의 관계가 다음 표와 같다.
+                \\begin{tabular}[t]{|l|l|l|}
+                \\hline \\(x\\) & 1 & 2 \\\\
+                \\hline \\(y\\) & 3 & 6 \\\\
+                \\hline
+                \\end{tabular}
+
+                ::: {.problem num="4" type="short" space="3cm"}
+                \\(y\\)를 \\(x\\)에 대한 식으로 나타내시오.
+
+                ::: answer
+                \\(y=3x\\)
+                :::
+                :::
+
+                ::: {.problem num="5" type="short" space="3cm"}
+                \\(x=10\\)일 때 \\(y\\)의 값을 구하시오.
+
+                ::: answer
+                \\(30\\)
+                :::
+                :::
+                :::
+                """);
+        var renderer = new WorksheetRenderer(pandoc, new PlaceholderFiller(),
+                LuaFilters.in(PandocTestSupport.worksheetDir().resolve("filters")));
+
+        var student = renderer.render(request(false), dir.resolve("work"));
+        var answers = renderer.render(request(true), dir.resolve("work"));
+
+        try (InputStream in = Files.newInputStream(student.output()); XWPFDocument out = new XWPFDocument(in)) {
+            assertThat(out.getTables()).singleElement().satisfies(t ->
+                    assertThat(TableKeepTogetherTest.cellParagraphs(t)).allSatisfy(p ->
+                            assertThat(TableKeepTogetherTest.keepNext(p)).isTrue()));
+        }
+        try (InputStream in = Files.newInputStream(answers.output()); XWPFDocument out = new XWPFDocument(in)) {
+            assertThat(out.getTables()).hasSize(2);
+            assertThat(out.getTables()).filteredOn(t -> TableKeepTogether.ANSWER_TABLE_STYLE.equals(t.getStyleID()))
+                    .singleElement().satisfies(t -> assertThat(TableKeepTogetherTest.cellParagraphs(t))
+                            .noneSatisfy(p -> assertThat(TableKeepTogetherTest.keepNext(p)).isTrue()));
         }
     }
 

@@ -28,6 +28,7 @@
 - Problem·GroupStem·Choices*·BogiTitle·BogiBox·Figure·Answer는 스타일에 keepNext + keepLines.
 - 사슬은 문제 끝의 빈 공간 단락에서 끊긴다(keepNext 없음). 묶음 문제는 마지막 하위 문제 전까지 빈 공간 단락에도 keepNext를 직접 넣어 한 덩어리로 만든다.
 - keepNext 사슬이 한 단보다 길면 Word가 무시하고 나눈다.
+- 표 칸 단락(Pandoc의 Compact 스타일)에는 keepNext가 없어 사슬이 표 뒤에서 끊긴다(묶음 지문의 표가 단 끝에 오면 하위 문제가 다음 단으로 떨어짐). Lua로는 칸 단락의 pPr을 넣을 수 없어 Java `TableKeepTogether`가 Pandoc 결과의 모든 표(빠른 정답표 `AnswerTable` 제외) 칸 단락에 `<w:keepNext/>`를 넣는다. Word에서 칸 단락의 keepNext는 행을 다음 행과, 마지막 행이면 표를 뒤 단락과 묶는다. 표 제목(TableCaption)은 Pandoc 기본 스타일에 keepNext가 있다.
 
 ## raw openxml 사용처 (Lua 필터)
 

@@ -45,7 +45,7 @@ pandoc -f markdown+tex_math_single_backslash \
 | choices | 줄마다 보기 1개. 가장 긴 보기 너비 ≤choices5-max `Choices5`, ≤choices3-max `Choices3`(3+2), 그 외 `Choices1`(기준은 형식 설정). 한 줄 = 한 단락, 보기 사이는 Word 탭 |
 | bogi | `BogiTitle`("<보 기>") + 줄마다 `BogiBox` 단락(테두리가 이어져 한 상자) |
 | 그림만 있는 단락 | `Figure` |
-| 표 | 열 너비 = 본문 44% / 열 수(Word가 비율을 단 너비에 곱하므로 단 기준 0.934로 환산) |
+| 표 | 열 너비 = 본문 44% / 열 수(Word가 비율을 단 너비에 곱하므로 단 기준 0.934로 환산). 표 칸 단락의 keepNext는 Lua가 아니라 Java `TableKeepTogether`가 Pandoc 결과에 넣는다(빠른 정답표 제외) |
 | group | 첫 단락 앞 `[9~10]{ProblemNumber}`, `GroupStem`. 마지막 하위 문제 전까지 빈 공간 단락에도 keepNext |
 | answer | 학생용: 제거. 정답지: `CorrectChoice`(정답 보기), `Answer` "정답 ②" / "정답 미입력 · 출처: …", 첫 쪽 `AnswerTable` + 쪽 나눔 |
 
