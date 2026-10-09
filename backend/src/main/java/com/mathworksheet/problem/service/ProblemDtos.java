@@ -45,7 +45,7 @@ public final class ProblemDtos {
     public record ProblemView(Long id, Long version, ProblemType type, String textbook, String grade, Integer page,
                               String originalNumber, String bodyMarkdown, List<ChoiceView> choices, String answer,
                               AnswerStatus answerStatus, List<String> tags, GroupView group, Integer groupOrder,
-                              List<FigureView> figures) {
+                              List<FigureView> figures, Long originProblemId) {
 
         public static ProblemView of(Problem p) {
             GroupView group = p.getGroup() == null ? null : new GroupView(p.getGroup().getId(),
@@ -57,7 +57,8 @@ public final class ProblemDtos {
                     p.getAnswer(), p.getAnswerStatus(),
                     p.getTags().stream().map(Tag::getName).toList(),
                     group, p.getGroupOrder(),
-                    p.getFigures().stream().map(f -> figure(f.getMarker(), f.getDisplayWidth())).toList());
+                    p.getFigures().stream().map(f -> figure(f.getMarker(), f.getDisplayWidth())).toList(),
+                    p.getOriginProblemId());
         }
 
         private static FigureView figure(String marker, int displayWidth) {

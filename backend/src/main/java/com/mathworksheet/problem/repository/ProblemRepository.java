@@ -20,4 +20,14 @@ public interface ProblemRepository extends JpaRepository<Problem, Long>, JpaSpec
     long countByReviewStatusAndDeletedAtIsNull(ReviewStatus status);
 
     long countByGroupIdAndDeletedAtIsNull(Long groupId);
+
+    long countByGroupId(Long groupId);
+
+    /** 휴지통: 최근에 지운 것부터 */
+    List<Problem> findByDeletedAtIsNotNullOrderByDeletedAtDesc();
+
+    /** 휴지통에서 30일이 지난 것 */
+    List<Problem> findByDeletedAtBefore(java.time.LocalDateTime cutoff);
+
+    List<Problem> findByOriginProblemId(Long originProblemId);
 }

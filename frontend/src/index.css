@@ -155,3 +155,23 @@ button.answer.active { background: #0969da; color: #fff; border-color: #0969da; 
 /* 미리보기는 문제지 한 단(A4 2단 약 8.2cm, 10pt 한 줄 약 23자)과 비슷한 폭으로 그려 줄바꿈·그림 크기를 문제지와 맞춘다 */
 .sheet-column { max-width: 24em; border-right: 1px dashed #d0d7de; padding-right: 12px; }
 .sheet-column .figure { max-width: none; margin: 8px auto; }
+
+/* ---------- 문제은행·문제지 만들기 ---------- */
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; }
+.problem-card { background: #fff; border: 1px solid #d8dee4; border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.problem-card.added { border-color: #1f883d; box-shadow: 0 0 0 1px #1f883d; }
+.problem-card .sheet-column { border-right: none; }
+.answer-line { font-size: 14px; }
+.rendered.inline { display: inline; }
+.rendered.inline p { display: inline; margin: 0; }
+.dialog.wide { width: min(900px, 94vw); }
+.compose-list { list-style: none; padding: 0; }
+.compose-item { display: flex; gap: 8px; align-items: center; background: #fff; border: 1px solid #d8dee4; border-radius: 6px; padding: 6px 10px; margin: 4px 0; }
+.compose-item.dragging { opacity: 0.5; }
+.drag-handle { cursor: grab; color: #57606a; font-size: 18px; }
+.compose-item .number { min-width: 2.2em; }
+.pager { justify-content: center; }
+.compose-preview { font-size: 13px; color: #57606a; max-height: 2.9em; overflow: hidden; }
+.compose-preview p { margin: 0; line-height: 1.45; display: inline; }
+.compose-preview .math-display, .compose-preview table, .compose-preview .bogi, .compose-preview img { display: none; }

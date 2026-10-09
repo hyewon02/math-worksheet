@@ -3,10 +3,14 @@ import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import JobsPage from './pages/JobsPage'
 import UploadPage from './pages/UploadPage'
 import ReviewNext from './pages/review/ReviewNext'
+import TrashPage from './pages/TrashPage'
+import WorksheetsPage from './pages/compose/WorksheetsPage'
 
 // 검수·나누기 화면은 수식 편집기(MathLive)·본문 편집기(CodeMirror)가 무거워 처음 열 때 불러온다
 const ReviewPage = lazy(() => import('./pages/review/ReviewPage'))
 const SplitPage = lazy(() => import('./pages/split/SplitPage'))
+const BankPage = lazy(() => import('./pages/bank/BankPage'))
+const ComposePage = lazy(() => import('./pages/compose/ComposePage'))
 
 // 화면 8개(7장). 사진 등록·작업 현황·검수는 문제은행을 채우고, 나머지는 문제은행만으로 문제지를 만든다.
 const screens = [
@@ -24,6 +28,10 @@ const built: Record<string, React.ReactNode> = {
   '/upload': <UploadPage />,
   '/jobs': <JobsPage />,
   '/review': <ReviewNext />,
+  '/bank': <BankPage />,
+  '/compose': <ComposePage />,
+  '/worksheets': <WorksheetsPage />,
+  '/trash': <TrashPage />,
 }
 
 export default function App() {

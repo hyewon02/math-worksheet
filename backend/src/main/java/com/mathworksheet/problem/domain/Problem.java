@@ -291,6 +291,43 @@ public class Problem {
 
     // ---------- 조회 ----------
 
+    // ---------- 변형 문제·휴지통(설계서 6장) ----------
+
+    /**
+     * "복제해서 변형": 원본을 가리키는 새 문제(검수 대기). 본문·보기·태그·사진 영역을 복사하고 정답은 비운다
+     * (숫자를 바꾼 문제는 정답을 새로 입력해야 한다). 그림·묶음은 호출하는 쪽이 복사해 붙인다.
+     *
+     * @param body 그림 표시 이름을 새 그림 이름으로 바꾼 본문(글자 내용은 원본과 같다)
+     */
+    public Problem variant(String body, List<String> choiceContents) {
+        Problem copy = new Problem(type, body, textbook, grade, page, originalNumber);
+        copy.originProblemId = this.id;
+        choiceContents.forEach(copy::addChoice);
+        copy.tags.addAll(tags);
+        regions.forEach(r -> copy.addRegion(r.getSourceImageId(), r.getX(), r.getY(), r.getWidth(), r.getHeight()));
+        return copy;
+    }
+
+    /** 휴지통으로. 30일 뒤 실제로 지운다. 담긴 문제지는 스냅샷으로 그대로 다시 만들 수 있다 */
+    public void moveToTrash(LocalDateTime now) {
+        if (deletedAt != null) {
+            throw ApiException.badRequest("이미 휴지통에 있는 문제입니다.");
+        }
+        this.deletedAt = now;
+    }
+
+    public void restore() {
+        if (deletedAt == null) {
+            throw ApiException.badRequest("휴지통에 있는 문제가 아닙니다.");
+        }
+        this.deletedAt = null;
+    }
+
+    /** 원본이 실제로 지워지면 변형 문제의 원본 표시를 끊는다(외래 키) */
+    public void forgetOrigin() {
+        this.originProblemId = null;
+    }
+
     public boolean isInBank() {
         return reviewStatus == ReviewStatus.DONE && deletedAt == null;
     }

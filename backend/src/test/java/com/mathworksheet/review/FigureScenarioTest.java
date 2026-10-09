@@ -62,22 +62,10 @@ class FigureScenarioTest {
 
     final ObjectMapper json = new ObjectMapper();
 
-    /**
-     * 테스트 DB는 실행마다 비어 문제 id가 다시 쓰이지만, 그림 파일은 build/test-data에 남는다. 남은 파일 때문에
-     * "지운 그림 이름은 다시 쓰지 않는다" 규칙이 다른 이름을 고르지 않도록 테스트용 그림 폴더를 비우고 시작한다.
-     */
+    /** 남은 그림 파일 때문에 그림 이름이 달라지지 않게(TestFigures 참고) */
     @org.junit.jupiter.api.BeforeEach
-    void cleanFigures() throws Exception {
-        java.nio.file.Path dir = paths.figures();
-        if (java.nio.file.Files.exists(dir)) {
-            try (var walk = java.nio.file.Files.walk(dir)) {
-                for (java.nio.file.Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
-                    if (!p.equals(dir)) {
-                        java.nio.file.Files.deleteIfExists(p);
-                    }
-                }
-            }
-        }
+    void cleanFigures() {
+        com.mathworksheet.TestFigures.clean(paths);
     }
 
     /** 흰 바탕에 검은 사각형(그림)이 있는 사진. 사진마다 내용이 달라야 같은 사진으로 보지 않는다 */
