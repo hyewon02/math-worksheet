@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, ApiError } from '../../api/client'
 import type { ConfirmResult, DraftItem, ItemView, SplitView } from '../../api/types'
-import SplitCanvas, { COLORS } from './SplitCanvas'
+import SplitCanvas, { COLOR_NAMES, COLORS } from './SplitCanvas'
 import { addRegion, changeRegion, mergeIntoPrevious, removeItem, removeRegion, setGroup, setKind, setNumber } from './draftOps'
 
 const SAVE_DELAY_MS = 1200
@@ -17,6 +17,7 @@ export default function SplitPage() {
   const [items, setItems] = useState<DraftItem[]>([])
   const [imageId, setImageId] = useState<number | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
+  const [highlight, setHighlight] = useState<{ key: string; region: number } | null>(null)
   const [drawing, setDrawing] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -111,6 +112,8 @@ export default function SplitPage() {
   const selectedItem = items.find((i) => i.key === selected) ?? null
   const stems = items.filter((i) => i.kind === 'STEM')
   const colorOf = (key: string) => COLORS[items.findIndex((i) => i.key === key) % COLORS.length]
+  const colorNameOf = (key: string) => COLOR_NAMES[items.findIndex((i) => i.key === key) % COLOR_NAMES.length]
+  const nameOf = (it: DraftItem) => (it.kind === 'STEM' ? `공통 지문 ${it.number ?? ''}` : it.number ? `${it.number}번` : '번호 없음')
 
   return (
     <div className="split-page">
@@ -157,6 +160,7 @@ export default function SplitPage() {
               image={image}
               items={items}
               selectedKey={selected}
+              highlight={highlight}
               drawing={drawing}
               onSelect={setSelected}
               onChangeRegion={(key, region, box) => edit(changeRegion(items, key, region, box))}
@@ -179,6 +183,22 @@ export default function SplitPage() {
 
           {selectedItem && (
             <div className="card item-editor" style={{ borderColor: colorOf(selectedItem.key) }}>
+              <div className="item-editor-title" style={{ background: colorOf(selectedItem.key) }}>
+                <span>
+                  선택한 항목: <strong>{nameOf(selectedItem)}</strong>
+                </span>
+                <button className="close" onClick={() => setSelected(null)} title="선택 해제">
+                  ✕
+                </button>
+              </div>
+              <p className="help">
+                사진에서 <strong style={{ color: colorOf(selectedItem.key) }}>굵은 {colorNameOf(selectedItem.key)} 상자</strong>
+                {selectedItem.regions.length > 1 ? `(영역 ${selectedItem.regions.length}개)` : ''}를 고칩니다. 상자를 끌면 옮겨지고, 오른쪽
+                아래 네모를 끌면 크기가 바뀝니다.
+              </p>
+              {selectedItem.regions.some((r) => r.imageId !== imageId) && (
+                <p className="help">다른 사진에도 이 항목의 영역이 있습니다(앞·뒤 사진과 합친 문제).</p>
+              )}
               <label>
                 원번호
                 <input value={selectedItem.number ?? ''} onChange={(e) => edit(setNumber(items, selectedItem.key, e.target.value))} />
@@ -227,7 +247,15 @@ export default function SplitPage() {
               <div className="row">
                 {selectedItem.regions.map((r, ri) =>
                   r.imageId === imageId ? (
-                    <button key={ri} onClick={() => edit(removeRegion(items, selectedItem.key, ri))}>
+                    <button
+                      key={ri}
+                      onMouseEnter={() => setHighlight({ key: selectedItem.key, region: ri })}
+                      onMouseLeave={() => setHighlight(null)}
+                      onClick={() => {
+                        setHighlight(null)
+                        edit(removeRegion(items, selectedItem.key, ri))
+                      }}
+                    >
                       영역 {ri + 1} 지우기
                     </button>
                   ) : null,

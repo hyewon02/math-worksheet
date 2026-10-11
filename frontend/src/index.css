@@ -175,3 +175,15 @@ button.answer.active { background: #0969da; color: #fff; border-color: #0969da; 
 .compose-preview { font-size: 13px; color: #57606a; max-height: 2.9em; overflow: hidden; }
 .compose-preview p { margin: 0; line-height: 1.45; display: inline; }
 .compose-preview .math-display, .compose-preview table, .compose-preview .bogi, .compose-preview img { display: none; }
+
+/* 검수 화면 도구 막대: 제목 옆에 버튼을 모은다 */
+.action-bar { display: flex; gap: 8px; margin-left: 16px; padding: 4px 8px; background: #fff; border: 1px solid #d8dee4; border-radius: 8px; }
+.action-bar kbd { font-size: 11px; color: inherit; opacity: 0.7; margin-left: 4px; font-family: Consolas, monospace; }
+.unsaved { color: #9a6700; font-size: 13px; }
+
+/* 나누기: 고른 항목 편집 칸 머리(사진 속 상자와 같은 색) */
+.item-editor { border-width: 2px; border-style: solid; padding-top: 0; }
+.item-editor-title { color: #fff; margin: 0 -16px 4px; padding: 8px 12px; border-radius: 4px 4px 0 0; display: flex; justify-content: space-between; align-items: center; }
+.item-editor-title .close { background: transparent; border: none; color: #fff; font-size: 16px; padding: 0 4px; }
+.region-flash { animation: region-flash 0.6s ease-in-out infinite alternate; }
+@keyframes region-flash { from { stroke-opacity: 1; } to { stroke-opacity: 0.1; } }

@@ -370,22 +370,24 @@ export default function ReviewPage() {
           {view.textbook} {view.originalNumber && `${view.originalNumber}번`}
         </strong>
         <StatusBadge status={view.status} />
+        {/* 자주 누르는 버튼은 제목 바로 옆에(화면 오른쪽 끝까지 가지 않게) */}
+        <div className="action-bar">
+          {view.status !== 'DONE' && (
+            <button className="primary" onClick={() => complete()} disabled={busy} title="Ctrl+Enter">
+              검수 완료 <kbd>Ctrl+Enter</kbd>
+            </button>
+          )}
+          <button onClick={save} disabled={busy} title="Ctrl+S">
+            저장 <kbd>Ctrl+S</kbd>
+          </button>
+          {view.status !== 'DONE' && (
+            <button onClick={hold} disabled={busy} title="Alt+H">
+              보류 <kbd>Alt+H</kbd>
+            </button>
+          )}
+        </div>
+        {dirty && <span className="unsaved">● 고친 내용 저장 안 됨</span>}
         {view.holdMemo && <span className="notice-inline">보류 메모: {view.holdMemo}</span>}
-        <span className="help">{dirty ? '고친 내용 저장 안 됨' : ''}</span>
-        <span className="spacer" />
-        <button onClick={save} disabled={busy} title="Ctrl+S">
-          저장
-        </button>
-        {view.status !== 'DONE' && (
-          <button onClick={hold} disabled={busy} title="Alt+H">
-            보류
-          </button>
-        )}
-        {view.status !== 'DONE' && (
-          <button className="primary" onClick={() => complete()} disabled={busy} title="Ctrl+Enter">
-            검수 완료
-          </button>
-        )}
       </header>
       {flash && (
         <div className="ok" onClick={() => setFlash(null)}>

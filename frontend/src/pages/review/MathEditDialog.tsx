@@ -6,6 +6,12 @@ import 'mathlive/fonts.css'
 MathfieldElement.fontsDirectory = null
 MathfieldElement.soundsDirectory = null
 
+/** 화면 수식 키보드는 창(window)에 하나 떠 있어서 편집 창을 닫아도 남는다. 닫을 때 함께 내린다 */
+function hideKeyboard() {
+  const keyboard = (window as unknown as { mathVirtualKeyboard?: { hide: (o?: { animate?: boolean }) => void } }).mathVirtualKeyboard
+  keyboard?.hide({ animate: false })
+}
+
 interface Props {
   tex: string
   onSave: (tex: string) => void
@@ -29,19 +35,29 @@ export default function MathEditDialog({ tex, onSave, onClose }: Props) {
     host.current!.appendChild(mf)
     field.current = mf
     setTimeout(() => mf.focus(), 0)
-    return () => mf.remove()
+    return () => {
+      hideKeyboard()
+      mf.remove()
+    }
   }, [tex])
 
-  const save = () => onSave(field.current?.value ?? tex)
+  const save = () => {
+    hideKeyboard()
+    onSave(field.current?.value ?? tex)
+  }
+  const close = () => {
+    hideKeyboard()
+    onClose()
+  }
 
   return (
-    <div className="dialog-backdrop" onClick={onClose}>
+    <div className="dialog-backdrop" onClick={close}>
       <div
         className="dialog"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save()
-          if (e.key === 'Escape') onClose()
+          if (e.key === 'Escape') close()
         }}
       >
         <h2>수식 고치기</h2>
@@ -54,7 +70,7 @@ export default function MathEditDialog({ tex, onSave, onClose }: Props) {
             적용
           </button>
           <button onClick={() => field.current?.executeCommand('toggleVirtualKeyboard')}>⌨ 수식 키보드</button>
-          <button onClick={onClose}>취소</button>
+          <button onClick={close}>취소</button>
         </div>
       </div>
     </div>

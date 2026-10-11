@@ -2,6 +2,8 @@ import { useRef, useState } from 'react'
 import type { Box, DraftItem, ImageSplit } from '../../api/types'
 
 export const COLORS = ['#0969da', '#cf222e', '#1a7f37', '#8250df', '#bf8700', '#0a7ea4', '#bc4c00', '#6e7781']
+/** 화면 안내에 쓰는 색 이름(COLORS와 같은 순서) */
+export const COLOR_NAMES = ['파란', '빨간', '초록', '보라', '노란', '청록', '주황', '회색']
 
 type Drag =
   | { mode: 'move' | 'resize'; key: string; region: number; from: { x: number; y: number }; orig: Box }
@@ -11,6 +13,8 @@ export interface CanvasProps {
   image: ImageSplit
   items: DraftItem[]
   selectedKey: string | null
+  /** 편집 칸의 "영역 n 지우기"에 마우스를 올린 영역. 사진에서 깜빡여 어느 영역인지 보여준다 */
+  highlight?: { key: string; region: number } | null
   drawing: boolean
   onSelect: (key: string | null) => void
   /** 영역 하나를 옮기거나 크기를 바꿈 */
@@ -126,47 +130,68 @@ export default function SplitCanvas(p: CanvasProps) {
         <rect key={`f${i}`} {...b} fill="none" stroke="#57606a" strokeDasharray="8 6" strokeWidth={2} pointerEvents="none" />
       ))}
 
-      {p.items.map((item, idx) => {
-        const color = COLORS[idx % COLORS.length]
-        const selected = item.key === p.selectedKey
-        return item.regions.map((r, ri) =>
-          r.imageId !== p.image.id ? null : (
-            <g key={`${item.key}-${ri}`}>
-              <rect
-                x={r.x}
-                y={r.y}
-                width={r.width}
-                height={r.height}
-                fill={color}
-                fillOpacity={selected ? 0.12 : 0.05}
-                stroke={color}
-                strokeWidth={selected ? 5 : 3}
-                strokeDasharray={item.kind === 'STEM' ? '14 8' : undefined}
-                style={{ cursor: p.drawing ? 'crosshair' : 'move' }}
-                onPointerDown={(e) => {
-                  if (p.drawing) return
-                  p.onSelect(item.key)
-                  start(e, { mode: 'move', key: item.key, region: ri, from: point(e), orig: r })
-                }}
-              />
-              <text x={r.x + 6} y={r.y + Math.max(28, handle * 2)} fontSize={Math.max(24, handle * 2)} fill={color} fontWeight="bold" pointerEvents="none">
-                {item.kind === 'STEM' ? `공통 ${item.number ?? ''}` : item.number ?? '번호 없음'}
-              </text>
-              {selected && (
+      {/* 고른 항목이 있으면 나머지는 흐리게, 고른 항목은 맨 위에 굵게 */}
+      {[...p.items.map((item, idx) => ({ item, idx }))]
+        .sort((a, b) => Number(a.item.key === p.selectedKey) - Number(b.item.key === p.selectedKey))
+        .map(({ item, idx }) => {
+          const color = COLORS[idx % COLORS.length]
+          const selected = item.key === p.selectedKey
+          const dimmed = p.selectedKey != null && !selected
+          const name = item.kind === 'STEM' ? `공통 지문 ${item.number ?? ''}` : item.number ? `${item.number}번` : '번호 없음'
+          const font = Math.max(24, handle * 2)
+          return item.regions.map((r, ri) =>
+            r.imageId !== p.image.id ? null : (
+              <g key={`${item.key}-${ri}`} opacity={dimmed ? 0.35 : 1}>
                 <rect
-                  x={r.x + r.width - handle}
-                  y={r.y + r.height - handle}
-                  width={handle}
-                  height={handle}
+                  x={r.x}
+                  y={r.y}
+                  width={r.width}
+                  height={r.height}
                   fill={color}
-                  style={{ cursor: 'nwse-resize' }}
-                  onPointerDown={(e) => start(e, { mode: 'resize', key: item.key, region: ri, from: point(e), orig: r })}
+                  fillOpacity={selected ? 0.16 : 0.05}
+                  stroke={color}
+                  strokeWidth={selected ? 7 : 3}
+                  strokeDasharray={item.kind === 'STEM' ? '14 8' : undefined}
+                  style={{ cursor: p.drawing ? 'crosshair' : 'move' }}
+                  onPointerDown={(e) => {
+                    if (p.drawing) return
+                    p.onSelect(item.key)
+                    start(e, { mode: 'move', key: item.key, region: ri, from: point(e), orig: r })
+                  }}
                 />
-              )}
-            </g>
-          ),
-        )
-      })}
+                {p.highlight?.key === item.key && p.highlight.region === ri && (
+                  <rect className="region-flash" x={r.x} y={r.y} width={r.width} height={r.height} fill="none" stroke="#000" strokeWidth={8} pointerEvents="none" />
+                )}
+                {/* 이름표: 색 바탕 흰 글씨(고른 항목) / 색 글씨(나머지) */}
+                {selected && <rect x={r.x} y={r.y - font * 1.4 < 0 ? r.y : r.y - font * 1.4} width={font * (name.length + (item.regions.length > 1 ? 5 : 0)) * 0.75 + 20} height={font * 1.4} fill={color} pointerEvents="none" />}
+                <text
+                  x={r.x + 8}
+                  y={(selected && r.y - font * 1.4 >= 0 ? r.y - font * 0.4 : r.y + font * 1.05)}
+                  fontSize={font}
+                  fill={selected ? '#fff' : color}
+                  fontWeight="bold"
+                  pointerEvents="none"
+                >
+                  {name}
+                  {item.regions.length > 1 ? ` · 영역 ${ri + 1}` : ''}
+                </text>
+                {selected && (
+                  <rect
+                    x={r.x + r.width - handle}
+                    y={r.y + r.height - handle}
+                    width={handle}
+                    height={handle}
+                    fill={color}
+                    style={{ cursor: 'nwse-resize' }}
+                    onPointerDown={(e) => start(e, { mode: 'resize', key: item.key, region: ri, from: point(e), orig: r })}
+                  >
+                    <title>끌어서 크기 바꾸기</title>
+                  </rect>
+                )}
+              </g>
+            ),
+          )
+        })}
 
       {drag?.mode === 'create' && (
         <rect {...drag.box} fill="#0969da" fillOpacity={0.1} stroke="#0969da" strokeWidth={3} strokeDasharray="6 4" />
