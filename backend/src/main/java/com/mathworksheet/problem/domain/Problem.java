@@ -200,11 +200,22 @@ public class Problem {
      * @return 본문이나 보기가 바뀌었으면 true(완료된 문제는 시험 변환을 다시 해야 한다)
      */
     public boolean edit(ProblemType type, String bodyMarkdown, List<String> choiceContents, Integer page) {
-        boolean contentChanged = !bodyMarkdown.equals(this.bodyMarkdown) || !choiceContents.equals(choiceContents());
+        return edit(type, bodyMarkdown, choiceContents, page, false);
+    }
+
+    /**
+     * @param imageChoices 그림형 보기(설계서 9장): ①~⑤가 각각 그래프라 보기 영역 전체를 그림 1장으로 넣는다.
+     *                     1번 보기 내용이 [그림:…], 나머지는 빈칸(보기 개수만 나타냄)
+     */
+    public boolean edit(ProblemType type, String bodyMarkdown, List<String> choiceContents, Integer page,
+                        boolean imageChoices) {
+        boolean contentChanged = !bodyMarkdown.equals(this.bodyMarkdown) || !choiceContents.equals(choiceContents())
+                || imageChoices != hasImageChoices();
         this.type = type;
         this.bodyMarkdown = bodyMarkdown;
         this.page = page;
         replaceChoices(choiceContents);
+        choices.forEach(c -> c.markImageType(imageChoices));
         if (contentChanged) {
             // 보기만 바뀌면 문제 행이 바뀌지 않아 @PreUpdate가 돌지 않는다
             refreshSearchText();
@@ -258,6 +269,11 @@ public class Problem {
         while (choices.size() > contents.size()) {
             choices.remove(choices.size() - 1);
         }
+    }
+
+    /** 보기가 모두 그림 1장으로 되어 있는지(그림형 보기) */
+    public boolean hasImageChoices() {
+        return !choices.isEmpty() && choices.stream().allMatch(Choice::isImageType);
     }
 
     private List<String> choiceContents() {

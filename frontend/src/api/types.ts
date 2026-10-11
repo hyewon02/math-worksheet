@@ -172,6 +172,8 @@ export interface RegionView {
   imageHeight: number | null
   box: Box
   groupStem: boolean
+  /** 원본을 줄여 보관 중(다시 자르면 화질이 떨어질 수 있음) */
+  downscaled: boolean
 }
 
 export interface LineHint {
@@ -181,12 +183,25 @@ export interface LineHint {
   confidence: number
 }
 
+export interface FigureStroke {
+  width: number
+  points: [number, number][]
+}
+
+/** 그림 손질: 회전 → 흑백 정리 → (크기 맞춤) → 지우개 */
+export interface FigureRecipe {
+  cleanup: boolean
+  rotate: number
+  erase: FigureStroke[]
+}
+
 export interface AttachedFigure {
   marker: string
   url: string
   displayWidth: number
   groupStem: boolean
   inBody: boolean
+  recipe: FigureRecipe | null
 }
 
 export interface TextMark {
@@ -216,6 +231,7 @@ export interface ReviewView {
   originalNumber: string | null
   bodyMarkdown: string
   choices: string[]
+  imageChoices: boolean
   answer: string | null
   answerStatus: 'ENTERED' | 'LATER'
   tags: string[]
@@ -241,6 +257,7 @@ export interface ReviewEdit {
   groupStem?: string | null
   groupVersion?: number | null
   confirmChoiceCount?: boolean
+  imageChoices?: boolean
 }
 
 export interface CompleteResult {

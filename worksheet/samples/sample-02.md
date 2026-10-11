@@ -81,3 +81,15 @@
 :::
 :::
 :::
+
+::: {.problem num="6" type="choice" space="1cm"}
+다음 중 일차함수 \(y=2x+1\)의 그래프는?
+
+::: {.choices .image}
+![](images/sample-02-choices1.png){width=6.6cm}
+:::
+
+::: answer
+①
+:::
+:::

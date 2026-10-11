@@ -81,6 +81,15 @@ public class SourceImage {
         this.height = height;
     }
 
+    /** 원본을 긴 변 2000px로 줄여 보관함(설계서 5장 6단계). 좌표(width·height)는 처음 사진 기준 그대로 둔다 */
+    public void markDownscaled() {
+        this.downscaled = true;
+    }
+
+    public boolean isDownscaled() {
+        return downscaled;
+    }
+
     public void confirmSplit() {
         this.splitConfirmed = true;
     }

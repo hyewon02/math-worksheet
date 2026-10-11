@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { api, ApiError } from '../../api/client'
 import type { GenerationResult, SpaceSize, TemplateView, WorksheetView } from '../../api/types'
 import { renderMarkdown } from '../../preview/render'
+import { findTables, MAX_TABLE_COLUMNS } from '../../preview/tables'
 import { emptyDraft, fromWorksheet, move, numbers, removeAt, setSpace, splitGroups, toRequest } from './draft'
 import { useDraft } from './useDraft'
 
@@ -127,6 +128,9 @@ export default function ComposePage() {
   const nums = numbers(draft)
   const broken = splitGroups(draft)
   const outdated = draft.items.filter((i) => i.outdated).length
+  const wideTables = draft.items
+    .map((it, i) => ({ n: nums[i]?.number, cols: Math.max(0, ...findTables(it.preview).map((t) => t.columns)) }))
+    .filter((x) => x.cols > MAX_TABLE_COLUMNS)
   const ready = draft.items.length > 0 && draft.title.trim() !== '' && draft.templateId != null
 
   return (
@@ -169,6 +173,12 @@ export default function ComposePage() {
       {error && (
         <div className="error">
           {error} {conflict && <button onClick={reload}>최신 내용 불러오기</button>}
+        </div>
+      )}
+      {wideTables.length > 0 && (
+        <div className="warning">
+          열이 많은 표가 있는 문제: {wideTables.map((w) => `${w.n}번(${w.cols}열)`).join(', ')}. 문제지 한 단에 들어가지 않을 수 있습니다. 검수
+          화면에서 ‘표를 그림으로’를 고려해 주세요.
         </div>
       )}
       {broken.length > 0 && <div className="warning">같은 묶음의 문제가 떨어져 있습니다. 공통 지문이 두 번 나가니 이어 붙여 주세요.</div>}

@@ -129,7 +129,8 @@ public class ReviewService {
         List<String> failed = tryConvert(loaded.snapshot()).failedMath();
         ReviewView v = loaded.view();
         return new ReviewView(v.id(), v.version(), v.status(), v.holdMemo(), v.type(), v.textbook(), v.grade(), v.page(),
-                v.originalNumber(), v.bodyMarkdown(), v.choices(), v.answer(), v.answerStatus(), v.tags(), v.group(),
+                v.originalNumber(), v.bodyMarkdown(), v.choices(), v.imageChoices(), v.answer(), v.answerStatus(), v.tags(),
+                v.group(),
                 v.regions(), v.figures(), v.attachedFigures(), v.lowConfidence(), v.marks(), failed, v.notices());
     }
 
@@ -218,7 +219,9 @@ public class ReviewService {
             }
             group.editStem(r.groupStem());
         }
-        boolean changed = p.edit(r.type(), r.bodyMarkdown(), r.choices() == null ? List.of() : r.choices(), r.page());
+        boolean imageChoices = r.imageChoices() && r.type() == ProblemType.CHOICE;
+        boolean changed = p.edit(r.type(), r.bodyMarkdown(), r.choices() == null ? List.of() : r.choices(), r.page(),
+                imageChoices);
         if (r.answerLater()) {
             p.answerLater();
         } else if (r.answer() != null && !r.answer().isBlank()) {
@@ -240,6 +243,12 @@ public class ReviewService {
         if (!missing.isEmpty()) {
             throw ApiException.badRequest("본문의 그림 표시에 해당하는 그림이 없습니다: " + String.join(", ", missing)
                     + ". 그림을 넣거나 표시를 지워 주세요.");
+        }
+        if (p.hasImageChoices()) {
+            String first = p.getChoices().get(0).getContentMarkdown();
+            if (!FIGURE_MARKER.matcher(first == null ? "" : first).find()) {
+                throw ApiException.badRequest("그림형 보기에 쓸 그림을 골라 주세요.");
+            }
         }
         if (p.getType() == ProblemType.CHOICE) {
             int n = p.getChoices().size();
@@ -365,7 +374,8 @@ public class ReviewService {
 
         return new ReviewView(p.getId(), p.getVersion(), p.getReviewStatus(), p.getHoldMemo(), p.getType(),
                 p.getTextbook(), p.getGrade(), p.getPage(), p.getOriginalNumber(), p.getBodyMarkdown(),
-                p.getChoices().stream().map(c -> c.getContentMarkdown()).toList(), p.getAnswer(), p.getAnswerStatus(),
+                p.getChoices().stream().map(c -> c.getContentMarkdown()).toList(), p.hasImageChoices(), p.getAnswer(),
+                p.getAnswerStatus(),
                 p.getTags().stream().map(Tag::getName).toList(), group, regions, figures, attached, lowConfidence,
                 marks, List.of(), notices(p, pieces, attached));
     }
@@ -373,12 +383,24 @@ public class ReviewService {
     private static RegionView regionView(Long imageId, Map<Long, SourceImage> imageById, Box box, boolean groupStem) {
         SourceImage img = imageById.get(imageId);
         return new RegionView(imageId, PhotoRegistrationService.imageUrl(imageId), img == null ? null : img.getWidth(),
-                img == null ? null : img.getHeight(), box, groupStem);
+                img == null ? null : img.getHeight(), box, groupStem, img != null && img.isDownscaled());
     }
 
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
+
+    /** 주소에 파일 이름 조각을 붙여, 손질해서 파일이 바뀌면 브라우저가 옛 그림을 다시 쓰지 않게 한다 */
     private static AttachedFigure attachedFigure(Figure f, boolean groupStem, Set<String> used) {
-        return new AttachedFigure(f.getMarker(), "/api/figures/" + f.getMarker(), f.getDisplayWidth(), groupStem,
-                used.contains(f.getMarker()));
+        FigureRecipe recipe = null;
+        if (f.getEditRecipe() != null) {
+            try {
+                recipe = JSON.readValue(f.getEditRecipe(), FigureRecipe.class);
+            } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+                recipe = null;
+            }
+        }
+        String version = Integer.toHexString(f.getFilePath().hashCode());
+        return new AttachedFigure(f.getMarker(), "/api/figures/" + f.getMarker() + "?f=" + version, f.getDisplayWidth(),
+                groupStem, used.contains(f.getMarker()), recipe);
     }
 
     /** 본문·보기·공통 지문에 있는 [그림:…] 표시 이름 */

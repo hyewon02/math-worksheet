@@ -95,7 +95,17 @@ public class ManuscriptAssembler {
 
         List<String> parts = new ArrayList<>();
         parts.add(text(p.bodyMarkdown(), p.figures(), ctx));
-        if (p.choices() != null && !p.choices().isEmpty()) {
+        if (imageChoices(p.choices())) {
+            // 그림형 보기(설계서 9장): 보기 영역 전체가 그림 1장이고 ①~⑤ 번호·배치는 그림 속 원본 그대로다.
+            // 번호 줄을 만들지 않고, 내용이 있는 보기(보통 1번의 [그림:…])만 그림으로 바꿔 넣는다.
+            List<String> figures = new ArrayList<>();
+            for (ChoiceSnapshot c : p.choices()) {
+                if (c.contentMarkdown() != null && !c.contentMarkdown().isBlank()) {
+                    figures.add(text(c.contentMarkdown(), p.figures(), ctx));
+                }
+            }
+            parts.add("::: {.choices .image}\n" + String.join("\n\n", figures) + "\n:::");
+        } else if (p.choices() != null && !p.choices().isEmpty()) {
             List<String> lines = new ArrayList<>();
             for (ChoiceSnapshot c : p.choices()) {
                 lines.add(CIRCLED[c.number() - 1] + " " + text(c.contentMarkdown(), p.figures(), ctx));
@@ -131,6 +141,11 @@ public class ManuscriptAssembler {
         }
         m.appendTail(out);
         return out.toString();
+    }
+
+    /** 보기가 있고 모두 그림형이면 그림형 보기 문제다 */
+    static boolean imageChoices(List<ChoiceSnapshot> choices) {
+        return choices != null && !choices.isEmpty() && choices.stream().allMatch(ChoiceSnapshot::imageType);
     }
 
     private static String cm(BigDecimal value) {

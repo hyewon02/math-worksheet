@@ -44,6 +44,15 @@ public class Figure {
     @Column(name = "display_width", nullable = false)
     private int displayWidth;
 
+    /** 처음 잘라내거나 올린 그림(손질 전). 비어 있으면 filePath가 처음 그림이다 */
+    @Column(name = "original_path", length = 500)
+    private String originalPath;
+
+    /** 손질 내용 JSON(흑백 정리·회전·지우개). 비어 있으면 손질하지 않음 */
+    @jakarta.persistence.Lob
+    @Column(name = "edit_recipe")
+    private String editRecipe;
+
     protected Figure() {
     }
 
@@ -72,6 +81,34 @@ public class Figure {
             throw com.mathworksheet.common.ApiException.badRequest("그림 크기는 단 너비의 30%, 50%, 80%, 100% 중에서 골라 주세요.");
         }
         this.displayWidth = displayWidth;
+    }
+
+    /**
+     * 손질한 그림으로 바꾼다. 처음 그림은 남겨 두고 새 파일을 가리킨다(옛 파일은 저장된 문제지가 쓸 수 있어 덮어쓰지 않음).
+     */
+    public void edited(String newPath, String recipeJson) {
+        if (originalPath == null) {
+            originalPath = filePath;
+        }
+        this.filePath = newPath;
+        this.editRecipe = recipeJson;
+    }
+
+    /** 처음 그림으로 되돌린다 */
+    public void revert() {
+        if (originalPath != null) {
+            this.filePath = originalPath;
+        }
+        this.editRecipe = null;
+    }
+
+    /** 손질의 출발점: 처음 잘라내거나 올린 그림 */
+    public String getOriginalPath() {
+        return originalPath != null ? originalPath : filePath;
+    }
+
+    public String getEditRecipe() {
+        return editRecipe;
     }
 
     public boolean belongsToGroup() {

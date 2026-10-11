@@ -46,7 +46,7 @@ public final class FigureImages {
         return png(fit(copy(read(file, "그림 파일"))));
     }
 
-    static BufferedImage fit(BufferedImage image) {
+    public static BufferedImage fit(BufferedImage image) {
         if (image.getWidth() <= MAX_WIDTH_PX) {
             return image;
         }
@@ -71,7 +71,7 @@ public final class FigureImages {
         return rgb;
     }
 
-    private static BufferedImage read(byte[] bytes, String what) {
+    public static BufferedImage read(byte[] bytes, String what) {
         try {
             BufferedImage image = ImageIO.read(new ByteArrayInputStream(bytes));
             if (image == null) {
@@ -83,7 +83,7 @@ public final class FigureImages {
         }
     }
 
-    private static byte[] png(BufferedImage image) {
+    public static byte[] png(BufferedImage image) {
         try {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             ImageIO.write(image, "png", out);

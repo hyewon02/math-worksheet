@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -37,6 +38,8 @@ public class FigureService {
 
     static final int DEFAULT_WIDTH = 50;
 
+    private final com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper();
+
     private final ProblemRepository problems;
     private final FigureRepository figures;
     private final SourceImageRepository images;
@@ -58,7 +61,8 @@ public class FigureService {
      * @param forGroup true면 공통 지문 묶음의 그림(하위 문제가 함께 씀)
      */
     @Transactional
-    public FigureResult crop(Long problemId, Long version, Long imageId, Box box, Integer displayWidth, boolean forGroup) {
+    public FigureResult crop(Long problemId, Long version, Long imageId, Box box, Integer displayWidth, boolean forGroup,
+                             boolean cleanup) {
         Problem problem = find(problemId, version);
         SourceImage image = images.findById(imageId)
                 .filter(i -> !i.getFilePath().isEmpty())
@@ -69,7 +73,89 @@ public class FigureService {
         } catch (IOException e) {
             throw new UncheckedIOException("사진을 읽을 수 없습니다: " + image.getId(), e);
         }
-        return attach(problem, FigureImages.crop(photo, box), displayWidth, forGroup);
+        FigureResult added = attach(problem, FigureImages.crop(photo, scaled(box, image, photo)), displayWidth, forGroup);
+        if (!cleanup) {
+            return added;
+        }
+        // 폰 사진의 회색 배경은 인쇄에서 회색으로 나온다. 잘라낸 그림은 남겨 두고 흑백 정리한 그림을 쓴다(설계서 9장)
+        Figure figure = owned(problem, added.marker());
+        applyRecipe(figure, new FigureRecipe(true, 0, List.of()));
+        return result(problem, figure);
+    }
+
+    /**
+     * 영역 좌표는 처음 사진(Mathpix) 기준이다. 원본을 줄여 보관한 뒤라면 실제 사진 크기에 맞춰 비율을 바꾼다.
+     */
+    static Box scaled(Box box, SourceImage image, byte[] photo) {
+        if (!image.isDownscaled() || image.getWidth() == null || image.getWidth() == 0) {
+            return box;
+        }
+        int actual = FigureImages.read(photo, "사진").getWidth();
+        double s = (double) actual / image.getWidth();
+        if (Math.abs(s - 1) < 1e-6) {
+            return box;
+        }
+        return new Box((int) Math.round(box.x() * s), (int) Math.round(box.y() * s),
+                (int) Math.round(box.width() * s), (int) Math.round(box.height() * s));
+    }
+
+    // ---------- 손질(로드맵 5단계) ----------
+
+    /** 손질 미리보기: 저장하지 않고 결과 그림(PNG)만 돌려준다 */
+    @Transactional(readOnly = true)
+    public byte[] preview(Long problemId, String marker, FigureRecipe recipe) {
+        Problem problem = problems.findById(problemId)
+                .orElseThrow(() -> ApiException.notFound("문제를 찾을 수 없습니다."));
+        return FigureImages.png(render(owned(problem, marker), recipe));
+    }
+
+    /** 손질 저장. 처음 그림은 남기고 손질한 그림을 새 파일로 만든다. 빈 손질이면 처음 그림으로 되돌린다 */
+    @Transactional
+    public FigureResult edit(Long problemId, Long version, String marker, FigureRecipe recipe) {
+        Problem problem = find(problemId, version);
+        Figure figure = owned(problem, marker);
+        if (recipe == null || recipe.isEmpty()) {
+            figure.revert();
+        } else {
+            applyRecipe(figure, recipe);
+        }
+        return result(problem, figure);
+    }
+
+    /** 처음 잘라내거나 올린 그림 파일(손질 화면의 출발점) */
+    @Transactional(readOnly = true)
+    public java.nio.file.Path original(Long problemId, String marker) {
+        Problem problem = problems.findById(problemId)
+                .orElseThrow(() -> ApiException.notFound("문제를 찾을 수 없습니다."));
+        return storage.resolve(owned(problem, marker).getOriginalPath());
+    }
+
+    private void applyRecipe(Figure figure, FigureRecipe recipe) {
+        byte[] png = FigureImages.png(render(figure, recipe));
+        String path = storage.saveFigureVersion(figure.getMarker(), new ByteArrayInputStream(png));
+        figure.edited(path, writeRecipe(recipe));
+    }
+
+    private java.awt.image.BufferedImage render(Figure figure, FigureRecipe recipe) {
+        byte[] original;
+        try {
+            original = Files.readAllBytes(storage.resolve(figure.getOriginalPath()));
+        } catch (IOException e) {
+            throw new UncheckedIOException("그림 파일을 읽을 수 없습니다: " + figure.getMarker(), e);
+        }
+        FigureRecipe r = recipe == null ? FigureRecipe.NONE : recipe;
+        // 회전·흑백 정리 → 크기 맞춤 → 지우개. 지우개 좌표는 화면 미리보기(크기 맞춘 그림)의 픽셀이다
+        java.awt.image.BufferedImage image = FigureImages.fit(
+                FigureEditor.apply(FigureImages.read(original, "그림"), new FigureRecipe(r.cleanup(), r.rotate(), List.of())));
+        return r.erase().isEmpty() ? image : FigureEditor.erase(image, r.erase());
+    }
+
+    private String writeRecipe(FigureRecipe recipe) {
+        try {
+            return json.writeValueAsString(recipe);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** 원본 사진에 없는 그림(직접 그린 그래프, 다른 자료의 그림)을 파일로 올려 넣는다 */

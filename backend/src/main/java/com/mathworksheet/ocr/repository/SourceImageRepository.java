@@ -15,4 +15,7 @@ public interface SourceImageRepository extends JpaRepository<SourceImage, Long> 
     List<SourceImage> findBySha256In(Collection<String> sha256);
 
     List<SourceImage> findByBatchIdOrderBySortOrderAscIdAsc(Long batchId);
+
+    /** 원본 축소 후보: 나누기를 확정했고 아직 줄이지 않은 사진 */
+    List<SourceImage> findBySplitConfirmedTrueAndDownscaledFalse();
 }

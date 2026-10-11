@@ -107,6 +107,55 @@ class ManuscriptAssemblerTest {
     }
 
     @Test
+    void 보기가_모두_그림형이면_번호_줄_없이_그림형_보기_구역에_그림만_넣는다() {
+        ProblemSnapshot p = new ProblemSnapshot(1L, 0, ProblemType.CHOICE, "그래프로 알맞은 것은?",
+                List.of(new ChoiceSnapshot(1, "[그림:p30_2]", true), new ChoiceSnapshot(2, "", true),
+                        new ChoiceSnapshot(3, "", true), new ChoiceSnapshot(4, "", true), new ChoiceSnapshot(5, "", true)),
+                "③", AnswerStatus.ENTERED, "", List.of(new FigureSnapshot("p30_2", "figures/30/30_2.png", 80)), null);
+
+        var manuscript = assembler.assemble(List.of(item(p, SpaceSize.NORMAL)), layout);
+
+        assertThat(manuscript.markdown()).isEqualTo("""
+                ::: {.problem num="1" type="choice" space="1cm"}
+                그래프로 알맞은 것은?
+
+                ::: {.choices .image}
+                ![](images/p30_2.png){width=6.6cm}
+                :::
+
+                ::: answer
+                ③
+                :::
+                :::
+                """);
+        assertThat(manuscript.figureFiles()).containsEntry("images/p30_2.png", "figures/30/30_2.png");
+        assertThat(manuscript.unknownMarkers()).isEmpty();
+    }
+
+    @Test
+    void 그림형이_아닌_보기가_하나라도_있으면_평소처럼_번호_줄을_만든다() {
+        ProblemSnapshot p = new ProblemSnapshot(1L, 0, ProblemType.CHOICE, "고르시오.",
+                List.of(new ChoiceSnapshot(1, "가", true), new ChoiceSnapshot(2, "나", false)),
+                "①", AnswerStatus.ENTERED, "", List.of(), null);
+
+        String md = assembler.assemble(List.of(item(p, SpaceSize.NORMAL)), layout).markdown();
+
+        assertThat(md).contains("::: choices\n① 가\n② 나\n:::").doesNotContain(".image");
+    }
+
+    @Test
+    void 그림형_보기의_그림_정보가_없으면_표시를_그대로_두고_누락으로_알린다() {
+        ProblemSnapshot p = new ProblemSnapshot(1L, 0, ProblemType.CHOICE, "고르시오.",
+                List.of(new ChoiceSnapshot(1, "[그림:없는보기]", true), new ChoiceSnapshot(2, "", true)),
+                "①", AnswerStatus.ENTERED, "", List.of(), null);
+
+        var manuscript = assembler.assemble(List.of(item(p, SpaceSize.NORMAL)), layout);
+
+        assertThat(manuscript.markdown()).contains("::: {.choices .image}\n[그림:없는보기]\n:::");
+        assertThat(manuscript.unknownMarkers()).containsExactly("없는보기");
+    }
+
+    @Test
     void 그림_정보가_없는_표시는_그대로_두고_누락으로_알린다() {
         var manuscript = assembler.assemble(List.of(item(shortProblem(1L, "[그림:없는그림]", "1"), SpaceSize.NORMAL)), layout);
 

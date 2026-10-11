@@ -23,6 +23,20 @@ public interface ImageStorage {
 
     boolean exists(String relativePath);
 
+    /** 손질한 그림을 새 파일로(figures/p10/p101_1-2.png). 옛 파일은 저장된 문제지를 위해 남긴다 */
+    default String saveFigureVersion(String marker, InputStream content) {
+        String base = figurePath(marker).replaceFirst("\\.png$", "");
+        for (int n = 2; ; n++) {
+            String path = base + "-" + n + ".png";
+            if (!exists(path)) {
+                return saveAt(path, content);
+            }
+        }
+    }
+
+    /** 상대 경로에 그대로 저장 */
+    String saveAt(String relativePath, InputStream content);
+
     /** {@link #saveFigure(String, InputStream)}가 쓸 상대 경로 */
     static String figurePath(String marker) {
         return "figures/" + marker.substring(0, Math.min(3, marker.length())) + "/" + marker + ".png";

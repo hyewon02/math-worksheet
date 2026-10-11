@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -40,6 +41,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.mathworksheet.ocr.service.OcrWorker;
 import com.mathworksheet.split.MathpixFixture;
+import com.mathworksheet.worksheet.PandocTestSupport;
 
 /** 검수 화면의 그림 넣기: 원본에서 잘라내기, 파일 올리기, 크기, 빼기, 누락 검사, 공통 지문 영역·그림 */
 @SpringBootTest
@@ -198,6 +200,156 @@ class FigureScenarioTest {
         notImage.param("version", String.valueOf(review(id).get("version").asLong()));
         mvc.perform(notImage).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(Matchers.containsString("JPG나 PNG")));
+    }
+
+    /** 회색 종이(폰 사진) 위 검은 사각형 */
+    static byte[] grayPhoto() throws Exception {
+        BufferedImage img = new BufferedImage(1000, 1400, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
+        g.setColor(new Color(180, 180, 175));
+        g.fillRect(0, 0, 1000, 1400);
+        g.setColor(Color.BLACK);
+        g.fillRect(200, 200, 200, 20);
+        g.setColor(new Color(UUID.randomUUID().hashCode() & 0xFFFFFF));
+        g.fillRect(0, 0, 3, 3);
+        g.dispose();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", out);
+        return out.toByteArray();
+    }
+
+    @Test
+    void 흑백_정리를_켜고_잘라내면_처음_그림은_남고_회색_배경이_하얀_그림을_쓴다() throws Exception {
+        long id = confirmed(grayPhoto(), MathpixFixture.page(1000, 1400)
+                .text("\n1 그림을 보고 답하시오.", 100, 100, 500, 30).json()).get(0);
+        JsonNode view = review(id);
+        long imageId = view.get("regions").get(0).get("imageId").asLong();
+
+        ObjectNode req = json.createObjectNode().put("version", view.get("version").asLong()).put("imageId", imageId)
+                .put("cleanup", true);
+        req.putObject("box").put("x", 150).put("y", 150).put("width", 300).put("height", 120);
+        JsonNode added = body(mvc.perform(post("/api/review/problems/{id}/figures/crop", id)
+                .contentType(MediaType.APPLICATION_JSON).content(req.toString())).andExpect(status().isOk()));
+        String marker = added.get("marker").asText();
+
+        BufferedImage used = image(mvc.perform(get("/api/figures/{m}", marker)).andReturn().getResponse().getContentAsByteArray());
+        assertThat(used.getRGB(10, 10) & 0xFFFFFF).isEqualTo(0xFFFFFF);
+        BufferedImage original = image(mvc.perform(get("/api/review/problems/{id}/figures/{m}/original", id, marker))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray());
+        assertThat(original.getRGB(10, 10) & 0xFF).isEqualTo(175);
+
+        JsonNode attached = review(id).get("attachedFigures").get(0);
+        assertThat(attached.get("recipe").get("cleanup").asBoolean()).isTrue();
+    }
+
+    @Test
+    void 손질을_미리_보고_저장하면_새_파일을_쓰고_처음으로_되돌릴_수_있다() throws Exception {
+        long id = confirmed(photo(1000, 1400, 150, 160, 300, 200), MathpixFixture.page(1000, 1400)
+                .text("\n1 그림의 넓이는?", 100, 100, 500, 30).json()).get(0);
+        JsonNode view = review(id);
+        long imageId = view.get("regions").get(0).get("imageId").asLong();
+        JsonNode added = crop(id, view.get("version").asLong(), imageId, 150, 160, 300, 200, false);
+        String marker = added.get("marker").asText();
+        String firstUrl = review(id).get("attachedFigures").get(0).get("url").asText();
+
+        // 미리보기: 90도 돌린 그림, 저장하지 않음
+        byte[] preview = mvc.perform(post("/api/review/problems/{id}/figures/{m}/preview", id, marker)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"cleanup\": false, \"rotate\": 90}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        assertThat(image(preview).getWidth()).isEqualTo(200);
+        assertThat(review(id).get("attachedFigures").get(0).get("url").asText()).isEqualTo(firstUrl);
+
+        // 저장: 새 파일, version 오름, 주소가 바뀌어 브라우저가 새 그림을 받는다
+        long v = added.get("version").asLong();
+        JsonNode edited = body(mvc.perform(put("/api/review/problems/{id}/figures/{m}/edit", id, marker)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\": " + v + ", \"recipe\": {\"cleanup\": false, \"rotate\": 90}}")).andExpect(status().isOk()));
+        assertThat(edited.get("version").asLong()).isGreaterThan(v);
+        String editedUrl = review(id).get("attachedFigures").get(0).get("url").asText();
+        assertThat(editedUrl).isNotEqualTo(firstUrl);
+        assertThat(image(mvc.perform(get(editedUrl)).andReturn().getResponse().getContentAsByteArray()).getWidth()).isEqualTo(200);
+
+        // 처음으로: 빈 손질
+        mvc.perform(put("/api/review/problems/{id}/figures/{m}/edit", id, marker).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\": " + edited.get("version").asLong() + ", \"recipe\": null}"))
+                .andExpect(status().isOk());
+        JsonNode reverted = review(id).get("attachedFigures").get(0);
+        assertThat(reverted.get("url").asText()).isEqualTo(firstUrl);
+        assertThat(reverted.get("recipe").isNull()).isTrue();
+    }
+
+    @Test
+    void 그림형_보기는_보기_영역_그림_한_장과_보기_개수로_저장하고_정답은_번호로_고른다() throws Exception {
+        PandocTestSupport.pandocOrSkip(paths.work());
+        long id = confirmed(photo(1000, 1400, 100, 300, 800, 200), MathpixFixture.page(1000, 1400)
+                .text("\n1 다음 중 그래프로 알맞은 것은?", 100, 100, 600, 30).json()).get(0);
+        JsonNode view = review(id);
+        long imageId = view.get("regions").get(0).get("imageId").asLong();
+        JsonNode figure = crop(id, view.get("version").asLong(), imageId, 100, 300, 800, 200, false);
+        String marker = figure.get("marker").asText();
+
+        ObjectNode edit = json.createObjectNode().put("version", figure.get("version").asLong()).put("type", "CHOICE")
+                .put("bodyMarkdown", "다음 중 그래프로 알맞은 것은?").put("answer", "③").put("imageChoices", true);
+        edit.putArray("choices").add("[그림:" + marker + "]").add("").add("").add("").add("");
+        JsonNode done = body(mvc.perform(post("/api/review/problems/{id}/complete", id).contentType(MediaType.APPLICATION_JSON)
+                .content(edit.toString())).andExpect(status().isOk()));
+        assertThat(done.get("status").asText()).isEqualTo("DONE");
+
+        JsonNode after = review(id);
+        assertThat(after.get("imageChoices").asBoolean()).isTrue();
+        assertThat(after.get("choices")).hasSize(5);
+        // 1번 보기에 넣은 그림은 "본문에 있음"으로 센다
+        assertThat(after.get("attachedFigures").get(0).get("inBody").asBoolean()).isTrue();
+
+        // 그림을 고르지 않으면 검수 완료하지 않는다
+        long other = confirmed(photo(1000, 1400, 0, 0, 1, 1), MathpixFixture.page(1000, 1400)
+                .text("\n2 그래프를 고르시오.", 100, 100, 600, 30).json()).get(0);
+        ObjectNode noFigure = json.createObjectNode().put("version", review(other).get("version").asLong()).put("type", "CHOICE")
+                .put("bodyMarkdown", "그래프를 고르시오.").put("answer", "①").put("imageChoices", true);
+        noFigure.putArray("choices").add("").add("").add("").add("").add("");
+        mvc.perform(post("/api/review/problems/{id}/complete", other).contentType(MediaType.APPLICATION_JSON)
+                        .content(noFigure.toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(Matchers.containsString("그림형 보기")));
+    }
+
+    @Autowired
+    com.mathworksheet.ocr.service.OriginalShrinker shrinker;
+
+    @Autowired
+    com.mathworksheet.problem.repository.ProblemRepository problemRepository;
+
+    @Autowired
+    com.mathworksheet.ocr.repository.SourceImageRepository imageRepository;
+
+    @Test
+    void 검수가_끝나고_하루가_지난_원본은_긴_변_2000px로_줄이고_처음_좌표로_잘라도_같은_곳이_잘린다() throws Exception {
+        byte[] big = photo(3000, 2100, 600, 600, 300, 300);
+        long id = confirmed(big, MathpixFixture.page(3000, 2100).text("\n1 그림을 보시오.", 300, 300, 1500, 90).json()).get(0);
+        long imageId = review(id).get("regions").get(0).get("imageId").asLong();
+        java.time.LocalDateTime later = java.time.LocalDateTime.now().plusDays(2);
+
+        // 검수가 안 끝났으면 줄이지 않는다
+        assertThat(shrinker.shrink(later)).isZero();
+
+        problemRepository.findById(id).orElseThrow().completeReview();
+        problemRepository.flush();
+        // 검수 직후(하루 안)에는 다시 자를 여유를 둔다
+        assertThat(shrinker.shrink(java.time.LocalDateTime.now())).isZero();
+        assertThat(shrinker.shrink(later)).isEqualTo(1);
+
+        var image = imageRepository.findById(imageId).orElseThrow();
+        assertThat(image.isDownscaled()).isTrue();
+        BufferedImage stored = image(java.nio.file.Files.readAllBytes(paths.originals().getParent().resolve(image.getFilePath())));
+        assertThat(Math.max(stored.getWidth(), stored.getHeight())).isEqualTo(2000);
+
+        // 좌표는 처음 사진(3000px) 기준 그대로. 줄인 사진에서 비율을 맞춰 같은 곳(검은 네모)을 자른다
+        JsonNode view = review(id);
+        assertThat(view.get("regions").get(0).get("downscaled").asBoolean()).isTrue();
+        JsonNode added = crop(id, view.get("version").asLong(), imageId, 600, 600, 300, 300, false);
+        BufferedImage cut = image(mvc.perform(get(added.get("url").asText())).andReturn().getResponse().getContentAsByteArray());
+        assertThat(cut.getWidth()).isEqualTo(200);
+        assertThat(new Color(cut.getRGB(100, 100))).isEqualTo(Color.BLACK);
     }
 
     @Test

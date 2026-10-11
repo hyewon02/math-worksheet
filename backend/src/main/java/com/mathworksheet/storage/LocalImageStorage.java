@@ -42,6 +42,11 @@ public class LocalImageStorage implements ImageStorage {
     }
 
     @Override
+    public String saveAt(String relativePath, InputStream content) {
+        return save(relativePath, content);
+    }
+
+    @Override
     public boolean exists(String relativePath) {
         return Files.exists(resolve(relativePath));
     }

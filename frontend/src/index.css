@@ -187,3 +187,13 @@ button.answer.active { background: #0969da; color: #fff; border-color: #0969da; 
 .item-editor-title .close { background: transparent; border: none; color: #fff; font-size: 16px; padding: 0 4px; }
 .region-flash { animation: region-flash 0.6s ease-in-out infinite alternate; }
 @keyframes region-flash { from { stroke-opacity: 1; } to { stroke-opacity: 0.1; } }
+
+/* 그림 손질 창 */
+.figure-edit-body { display: grid; grid-template-columns: 1fr 260px; gap: 14px; }
+.figure-stage { position: relative; background: repeating-conic-gradient(#eee 0% 25%, #fff 0% 50%) 50% / 16px 16px; border: 1px solid #d0d7de; align-self: start; }
+.figure-stage img { display: block; max-width: 100%; height: auto; }
+.figure-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.figure-stage canvas.erasing { cursor: crosshair; touch-action: none; }
+.figure-tools { display: flex; flex-direction: column; gap: 8px; }
+.figure-tools input[type='range'] { width: 100%; }
+.image-choices { border-top: 1px dashed #d0d7de; padding-top: 6px; }

@@ -100,7 +100,8 @@ public class ProblemLifecycleService {
             copy.addFigure(marker, ImageStorage.figurePath(marker), f.getDisplayWidth());
         }
         copy.edit(copy.getType(), rename(copy.getBodyMarkdown(), renamed),
-                copy.getChoices().stream().map(c -> rename(c.getContentMarkdown(), renamed)).toList(), copy.getPage());
+                copy.getChoices().stream().map(c -> rename(c.getContentMarkdown(), renamed)).toList(), copy.getPage(),
+                origin.hasImageChoices());
         if (groupCopy != null) {
             copy.joinGroup(groupCopy, 1);
         }

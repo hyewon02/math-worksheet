@@ -30,4 +30,8 @@ public interface ProblemRepository extends JpaRepository<Problem, Long>, JpaSpec
     List<Problem> findByDeletedAtBefore(java.time.LocalDateTime cutoff);
 
     List<Problem> findByOriginProblemId(Long originProblemId);
+
+    /** 이 사진에서 나온 문제(휴지통 포함) */
+    @org.springframework.data.jpa.repository.Query("select distinct p from Problem p join p.regions r where r.sourceImageId = :imageId")
+    List<Problem> findByRegionImage(Long imageId);
 }

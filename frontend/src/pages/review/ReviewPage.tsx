@@ -3,7 +3,9 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError, query } from '../../api/client'
 import type { Box, CompleteResult, FigureResult, ProblemType, ReviewEdit, ReviewView } from '../../api/types'
 import { renderMarkdown } from '../../preview/render'
+import { findTables, type LatexTable, MAX_TABLE_COLUMNS, replaceTable } from '../../preview/tables'
 import MarkdownEditor, { type EditorHandle } from './MarkdownEditor'
+import FigureEditDialog from './FigureEditDialog'
 import OriginalView from './OriginalView'
 
 // 수식 편집기(MathLive)는 크므로 수식을 처음 누를 때 불러온다
@@ -21,6 +23,8 @@ interface Form {
   type: ProblemType
   body: string
   choices: string[]
+  /** 그림형 보기: choices[0]이 [그림:…], 나머지는 빈칸 */
+  imageChoices: boolean
   answer: string
   answerLater: boolean
   page: string
@@ -47,6 +51,7 @@ export default function ReviewPage() {
   const [cropping, setCropping] = useState(false)
   const [cropBox, setCropBox] = useState<{ imageId: number; box: Box } | null>(null)
   const [pendingFile, setPendingFile] = useState<File | null>(null)
+  const [editingFigure, setEditingFigure] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const bodyEditor = useRef<EditorHandle>(null)
   const stemEditor = useRef<EditorHandle>(null)
@@ -59,6 +64,7 @@ export default function ReviewPage() {
       type: v.type,
       body: v.bodyMarkdown,
       choices: v.choices,
+      imageChoices: v.imageChoices,
       answer: v.answer ?? '',
       // 검수 중인 문제는 정답 칸이 비어 있어도 '나중에 입력'을 미리 체크하지 않는다(검수 완료 때 정답을 요구, 설계서 5장)
       answerLater: v.answerStatus === 'LATER' && !v.answer && (v.status === 'DONE' || v.status === 'CONVERT_ERROR'),
@@ -100,6 +106,7 @@ export default function ReviewPage() {
     type: f.type,
     bodyMarkdown: f.body,
     choices: f.type === 'CHOICE' ? f.choices : [],
+    imageChoices: f.type === 'CHOICE' && f.imageChoices,
     answer: f.answerLater ? null : f.answer.trim() || null,
     answerLater: f.answerLater,
     page: f.page.trim() ? Number(f.page) : null,
@@ -211,7 +218,8 @@ export default function ReviewPage() {
     })
   }
 
-  const crop = async (displayWidth: number, groupStem: boolean) => {
+  /** @param tableIndex 본문의 몇 번째 LaTeX 표를 이 그림으로 바꿀지("표를 그림으로", 설계서 9장). 없으면 커서 자리에 넣는다 */
+  const crop = async (displayWidth: number, groupStem: boolean, cleanup: boolean, tableIndex: number | null) => {
     if (!cropBox) return
     try {
       const r = await api.post<FigureResult>(`/api/review/problems/${id}/figures/crop`, {
@@ -220,11 +228,18 @@ export default function ReviewPage() {
         box: cropBox.box,
         displayWidth,
         groupStem,
+        cleanup,
       })
       setCropBox(null)
       setCropping(false)
       if (!wide) setTab('editor')
-      figureDone(r, true)
+      if (tableIndex != null && form) {
+        // 선생님이 고른 표 글자만 그림 표시로 바꾼다(나머지 본문은 그대로)
+        update({ body: replaceTable(form.body, tableIndex, `[그림:${r.marker}]`) })
+        figureDone(r, false)
+      } else {
+        figureDone(r, true)
+      }
     } catch (e) {
       fail(e)
     }
@@ -312,7 +327,10 @@ export default function ReviewPage() {
         </div>
       )}
       {preview('body', form.body)}
-      {form.type === 'CHOICE' && (
+      {form.type === 'CHOICE' && form.imageChoices && (
+        <div className="image-choices">{preview('choice1', form.choices[0] ?? '')}</div>
+      )}
+      {form.type === 'CHOICE' && !form.imageChoices && (
         <ol className="choices">
           {form.choices.map((c, i) => (
             <li key={i}>
@@ -343,6 +361,57 @@ export default function ReviewPage() {
         lowConfidence={view.lowConfidence.map((l) => l.text)}
       />
       {form.type === 'CHOICE' && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={form.imageChoices}
+            onChange={(e) => {
+              const on = e.target.checked
+              const count = Math.min(5, Math.max(4, form.choices.length || 5))
+              const figure = view.attachedFigures.find((f) => !f.groupStem)
+              update({
+                imageChoices: on,
+                choices: on
+                  ? [figure ? `[그림:${figure.marker}]` : '', ...Array(count - 1).fill('')]
+                  : Array(count).fill(''),
+              })
+            }}
+          />
+          그림형 보기(①~⑤가 각각 그래프 — 보기 영역 전체를 그림 한 장으로)
+        </label>
+      )}
+      {form.type === 'CHOICE' && form.imageChoices && (
+        <div className="choice-editor row">
+          <label>
+            보기 그림
+            <select
+              value={(form.choices[0] ?? '').replace(/^\[그림:(.*)\]$/, '$1')}
+              onChange={(e) => update({ choices: [e.target.value ? `[그림:${e.target.value}]` : '', ...form.choices.slice(1)] })}
+            >
+              <option value="">고르세요</option>
+              {view.attachedFigures
+                .filter((f) => !f.groupStem)
+                .map((f) => (
+                  <option key={f.marker} value={f.marker}>
+                    {f.marker}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label>
+            보기 개수
+            <select
+              value={form.choices.length}
+              onChange={(e) => update({ choices: [form.choices[0] ?? '', ...Array(Number(e.target.value) - 1).fill('')] })}
+            >
+              <option value={4}>4개(①~④)</option>
+              <option value={5}>5개(①~⑤)</option>
+            </select>
+          </label>
+          <span className="help">보기 영역을 "그림 영역 고르기"로 잘라 넣은 뒤 여기서 고르세요.</span>
+        </div>
+      )}
+      {form.type === 'CHOICE' && !form.imageChoices && (
         <div className="choice-editor">
           {form.choices.map((c, i) => (
             <div key={i} className="row">
@@ -399,6 +468,14 @@ export default function ReviewPage() {
           {error} {conflict && <button onClick={load}>최신 내용 불러오기</button>}
         </div>
       )}
+      {findTables(form.body)
+        .filter((t) => t.columns > MAX_TABLE_COLUMNS)
+        .map((t, i) => (
+          <div key={`wide-${i}`} className="warning">
+            열이 {t.columns}개인 표가 있습니다. 문제지 한 단에 들어가지 않을 수 있으니, 원본 사진에서 표를 잘라 ‘본문의 표를 이 그림으로
+            바꾸기’를 고려해 주세요.
+          </div>
+        ))}
       {view.notices.map((n) => (
         <div key={n} className="warning">
           {n}
@@ -436,7 +513,13 @@ export default function ReviewPage() {
             cropping={cropping}
             onCrop={(imageId, box) => setCropBox({ imageId, box })}
           />
-          <FigureList view={view} onResize={resizeFigure} onRemove={removeFigure} onInsert={(m, g) => (g ? stemEditor : bodyEditor).current?.insertAtCursor(`\n\n[그림:${m}]\n\n`)} />
+          <FigureList
+            view={view}
+            onResize={resizeFigure}
+            onRemove={removeFigure}
+            onInsert={(m, g) => (g ? stemEditor : bodyEditor).current?.insertAtCursor(`\n\n[그림:${m}]\n\n`)}
+            onEdit={setEditingFigure}
+          />
         </section>
 
         {wide ? (
@@ -468,7 +551,27 @@ export default function ReviewPage() {
           <MathEditDialog tex={mathEdit.tex} onSave={applyMath} onClose={() => setMathEdit(null)} />
         </Suspense>
       )}
-      {cropBox && <CropDialog groupAvailable={view.group != null} onCancel={() => setCropBox(null)} onSave={crop} />}
+      {cropBox && (
+        <CropDialog
+          groupAvailable={view.group != null}
+          tables={findTables(form.body)}
+          downscaled={view.regions.some((r) => r.imageId === cropBox.imageId && r.downscaled)}
+          onCancel={() => setCropBox(null)}
+          onSave={crop}
+        />
+      )}
+      {editingFigure && view.attachedFigures.some((f) => f.marker === editingFigure) && (
+        <FigureEditDialog
+          problemId={view.id}
+          figure={view.attachedFigures.find((f) => f.marker === editingFigure)!}
+          version={version.current}
+          onSaved={(r) => {
+            setEditingFigure(null)
+            figureDone(r, false)
+          }}
+          onClose={() => setEditingFigure(null)}
+        />
+      )}
       {pendingFile && (
         <CropDialog
           upload
@@ -572,6 +675,7 @@ function FigureList(p: {
   onResize: (marker: string, width: number) => void
   onRemove: (marker: string) => void
   onInsert: (marker: string, groupStem: boolean) => void
+  onEdit: (marker: string) => void
 }) {
   if (p.view.attachedFigures.length === 0) return null
   return (
@@ -593,6 +697,9 @@ function FigureList(p: {
               ))}
             </select>
             {!f.inBody && <button onClick={() => p.onInsert(f.marker, f.groupStem)}>본문 커서 자리에 넣기</button>}
+            <button onClick={() => p.onEdit(f.marker)} title="흑백 정리, 돌리기, 지우개">
+              손질{f.recipe ? ' ✓' : ''}
+            </button>
             <button className="danger" onClick={() => p.onRemove(f.marker)}>
               빼기
             </button>
@@ -603,9 +710,19 @@ function FigureList(p: {
   )
 }
 
-function CropDialog(p: { upload?: boolean; groupAvailable: boolean; onCancel: () => void; onSave: (width: number, groupStem: boolean) => void }) {
+function CropDialog(p: {
+  upload?: boolean
+  groupAvailable: boolean
+  tables?: LatexTable[]
+  downscaled?: boolean
+  onCancel: () => void
+  onSave: (width: number, groupStem: boolean, cleanup: boolean, tableIndex: number | null) => void
+}) {
+  const [tableIndex, setTableIndex] = useState<number | null>(null)
   const [width, setWidth] = useState(50)
   const [groupStem, setGroupStem] = useState(false)
+  // 폰 사진의 회색 배경은 인쇄에서 회색으로 나온다. 사진에서 잘라낼 때는 흑백 정리를 기본으로 켠다(설계서 9장)
+  const [cleanup, setCleanup] = useState(!p.upload)
   return (
     <div className="dialog-backdrop" onClick={p.onCancel}>
       <div className="dialog" onClick={(e) => e.stopPropagation()}>
@@ -620,6 +737,28 @@ function CropDialog(p: { upload?: boolean; groupAvailable: boolean; onCancel: ()
             ))}
           </select>
         </label>
+        {!p.upload && (
+          <label className="check">
+            <input type="checkbox" checked={cleanup} onChange={(e) => setCleanup(e.target.checked)} />
+            흑백 정리(회색 배경을 하얗게, 선을 진하게) — 처음 그림은 남아서 나중에 끌 수 있습니다
+          </label>
+        )}
+        {p.downscaled && (
+          <p className="warning">이 사진은 검수가 끝나 원본을 줄여 보관 중입니다. 지금 자르면 그림 화질이 조금 떨어질 수 있습니다.</p>
+        )}
+        {!p.upload && (p.tables?.length ?? 0) > 0 && (
+          <label>
+            표를 그림으로
+            <select value={tableIndex ?? ''} onChange={(e) => setTableIndex(e.target.value === '' ? null : Number(e.target.value))}>
+              <option value="">바꾸지 않음(커서 자리에 그림 넣기)</option>
+              {p.tables!.map((t, k) => (
+                <option key={k} value={k}>
+                  본문의 {k + 1}번째 표({t.columns}열)를 이 그림으로 바꾸기
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {p.groupAvailable && (
           <label className="check">
             <input type="checkbox" checked={groupStem} onChange={(e) => setGroupStem(e.target.checked)} />
@@ -631,7 +770,18 @@ function CropDialog(p: { upload?: boolean; groupAvailable: boolean; onCancel: ()
           ‘넣은 그림’에서 바꿀 수 있습니다.
         </p>
         <div className="row">
-          <button className="primary" onClick={() => p.onSave(width, groupStem)}>
+          <button
+            className="primary"
+            onClick={() => {
+              if (
+                tableIndex != null &&
+                !window.confirm(`본문의 ${tableIndex + 1}번째 표 글자를 지우고 그 자리에 이 그림을 넣습니다. 계속할까요?`)
+              ) {
+                return
+              }
+              p.onSave(width, groupStem, cleanup, tableIndex)
+            }}
+          >
             넣기
           </button>
           <button onClick={p.onCancel}>취소</button>

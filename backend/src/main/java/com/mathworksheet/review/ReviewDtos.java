@@ -20,10 +20,11 @@ public final class ReviewDtos {
     /**
      * 원본 사진에서 강조할 영역.
      *
-     * @param groupStem 공통 지문 영역(하위 문제를 볼 때 함께 강조)
+     * @param groupStem  공통 지문 영역(하위 문제를 볼 때 함께 강조)
+     * @param downscaled 원본을 줄여 보관 중(다시 자르면 화질이 떨어질 수 있음)
      */
     public record RegionView(Long imageId, String imageUrl, Integer imageWidth, Integer imageHeight, Box box,
-                             boolean groupStem) {
+                             boolean groupStem, boolean downscaled) {
     }
 
     /**
@@ -32,7 +33,8 @@ public final class ReviewDtos {
      * @param groupStem 공통 지문 묶음의 그림
      * @param inBody    본문(공통 지문 포함)에 표시가 있는지. false면 넣어 두고 안 쓰는 그림
      */
-    public record AttachedFigure(String marker, String url, int displayWidth, boolean groupStem, boolean inBody) {
+    public record AttachedFigure(String marker, String url, int displayWidth, boolean groupStem, boolean inBody,
+                                 FigureRecipe recipe) {
     }
 
     /**
@@ -47,10 +49,14 @@ public final class ReviewDtos {
     public record CropRequest(@NotNull(message = "version이 필요합니다.") Long version,
                               @NotNull(message = "사진을 골라 주세요.") Long imageId,
                               @NotNull(message = "그림 영역을 지정해 주세요.") Box box,
-                              Integer displayWidth, boolean groupStem) {
+                              Integer displayWidth, boolean groupStem, boolean cleanup) {
     }
 
     public record FigureChange(@NotNull(message = "version이 필요합니다.") Long version, Integer displayWidth) {
+    }
+
+    /** 손질 저장. recipe가 비어 있으면 처음 그림으로 되돌린다 */
+    public record FigureEdit(@NotNull(message = "version이 필요합니다.") Long version, FigureRecipe recipe) {
     }
 
     /** 사진 위 표시: 그림 추천 영역, 신뢰도 낮은 줄 */
@@ -75,7 +81,8 @@ public final class ReviewDtos {
      */
     public record ReviewView(Long id, Long version, ReviewStatus status, String holdMemo, ProblemType type,
                              String textbook, String grade, Integer page, String originalNumber, String bodyMarkdown,
-                             List<String> choices, String answer, AnswerStatus answerStatus, List<String> tags,
+                             List<String> choices, boolean imageChoices, String answer, AnswerStatus answerStatus,
+                             List<String> tags,
                              GroupView group, List<RegionView> regions, List<LineHint> figures,
                              List<AttachedFigure> attachedFigures,
                              List<LineHint> lowConfidence, List<TextMark> marks, List<String> failedMath,
@@ -90,6 +97,7 @@ public final class ReviewDtos {
      * @param groupStem          묶음 문제의 공통 지문(고쳤을 때만)
      * @param groupVersion       공통 지문을 고칠 때 화면이 불러온 묶음 version
      * @param confirmChoiceCount 객관식 보기가 4~5개가 아니어도 검수 완료(경고를 보고 확인함)
+     * @param imageChoices       그림형 보기: choices의 1번이 [그림:…], 나머지는 빈칸(보기 개수만)
      */
     public record ReviewEdit(@NotNull(message = "version이 필요합니다.") Long version,
                              @NotNull(message = "유형을 골라 주세요.") ProblemType type,
@@ -97,7 +105,7 @@ public final class ReviewDtos {
                              @Size(max = 5, message = "보기는 5개까지 넣을 수 있습니다.") List<String> choices,
                              String answer, boolean answerLater, Integer page,
                              List<@Size(max = 50, message = "태그는 50자까지 쓸 수 있습니다.") String> tags,
-                             String groupStem, Long groupVersion, boolean confirmChoiceCount) {
+                             String groupStem, Long groupVersion, boolean confirmChoiceCount, boolean imageChoices) {
     }
 
     public record HoldRequest(@NotNull(message = "version이 필요합니다.") Long version,

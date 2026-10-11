@@ -233,7 +233,10 @@ function ProblemCard(p: {
       <div className="sheet-column">
         {pr.group && <div className="group-stem rendered" dangerouslySetInnerHTML={render(pr.group.stemMarkdown)} />}
         <div className="rendered" dangerouslySetInnerHTML={render(pr.bodyMarkdown)} />
-        {pr.choices.length > 0 && (
+        {pr.choices.length > 0 && pr.choices.every((c) => c.imageType) && (
+          <div className="image-choices rendered" dangerouslySetInnerHTML={render(pr.choices[0].contentMarkdown)} />
+        )}
+        {pr.choices.length > 0 && !pr.choices.every((c) => c.imageType) && (
           <ol className="choices">
             {pr.choices.map((c) => (
               <li key={c.number}>

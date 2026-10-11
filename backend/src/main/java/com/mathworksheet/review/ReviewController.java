@@ -22,6 +22,7 @@ import com.mathworksheet.problem.domain.ReviewStatus;
 import com.mathworksheet.review.ReviewDtos.CompleteResult;
 import com.mathworksheet.review.ReviewDtos.CropRequest;
 import com.mathworksheet.review.ReviewDtos.FigureChange;
+import com.mathworksheet.review.ReviewDtos.FigureEdit;
 import com.mathworksheet.review.ReviewDtos.FigureResult;
 import com.mathworksheet.review.ReviewDtos.HoldRequest;
 import com.mathworksheet.review.ReviewDtos.ReviewEdit;
@@ -82,7 +83,7 @@ public class ReviewController {
     @PostMapping("/problems/{id}/figures/crop")
     public FigureResult crop(@PathVariable Long id, @Valid @RequestBody CropRequest request) {
         return figures.crop(id, request.version(), request.imageId(), request.box(), request.displayWidth(),
-                request.groupStem());
+                request.groupStem(), request.cleanup());
     }
 
     /** 원본 사진에 없는 그림을 파일로 올린다 */
@@ -101,6 +102,28 @@ public class ReviewController {
             throw com.mathworksheet.common.ApiException.badRequest("그림 크기를 골라 주세요.");
         }
         return figures.resize(id, request.version(), marker, request.displayWidth());
+    }
+
+    /** 손질 미리보기(저장하지 않음) */
+    @PostMapping(path = "/problems/{id}/figures/{marker}/preview", produces = MediaType.IMAGE_PNG_VALUE)
+    public byte[] previewEdit(@PathVariable Long id, @PathVariable String marker, @RequestBody FigureRecipe recipe) {
+        return figures.preview(id, marker, recipe);
+    }
+
+    /** 손질 저장. 처음 그림은 남고 손질한 그림을 새 파일로 쓴다 */
+    @PutMapping("/problems/{id}/figures/{marker}/edit")
+    public FigureResult edit(@PathVariable Long id, @PathVariable String marker, @Valid @RequestBody FigureEdit request) {
+        return figures.edit(id, request.version(), marker, request.recipe());
+    }
+
+    /** 처음 잘라내거나 올린 그림(손질 전) */
+    @GetMapping("/problems/{id}/figures/{marker}/original")
+    public org.springframework.http.ResponseEntity<org.springframework.core.io.Resource> original(@PathVariable Long id,
+                                                                                              @PathVariable String marker) {
+        return org.springframework.http.ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_PNG)
+                .cacheControl(org.springframework.http.CacheControl.noCache())
+                .body(new org.springframework.core.io.FileSystemResource(figures.original(id, marker)));
     }
 
     /** @return 그림을 빼서 올라간 문제 version */

@@ -1,7 +1,7 @@
 --[[
 문제지 Lua 필터 (설계서 8장 "문제지 생성 순서" 3, docs/manuscript-format.md "Lua 필터가 하는 일")
 
-입력: 원고 마크다운(problem / choices / bogi / answer / group 구역)
+입력: 원고 마크다운(problem / choices / choices.image / bogi / answer / group 구역)
 출력: 형식 파일의 필수 스타일(custom-style)을 입힌 블록
 
 지키는 것
@@ -272,7 +272,18 @@ local function make_problem(div, keep_after)
   end
 
   for _, b in ipairs(div.content) do
-    if b.t == 'Div' and b.classes:includes('choices') then
+    if b.t == 'Div' and b.classes:includes('choices') and b.classes:includes('image') then
+      -- 그림형 보기(설계서 9장): 보기 영역 전체가 그림 1장. 번호·배치는 그림 속 원본 그대로이므로
+      -- 보기 배치 계산·정답 강조를 하지 않고 그림 단락(Figure: 가운데, 다음 단락과 함께)으로 둔다.
+      if not numbered then problem_para({}, false) end
+      for _, cb in ipairs(b.content) do
+        if is_image_para(cb) then
+          out:insert(styled_div('Figure', { pandoc.Para(cb.content) }))
+        else
+          out:insert(cb)
+        end
+      end
+    elseif b.t == 'Div' and b.classes:includes('choices') then
       out:extend(make_choices(b, correct))
     elseif b.t == 'Div' and b.classes:includes('bogi') then
       out:extend(make_bogi(b))

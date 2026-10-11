@@ -45,6 +45,10 @@ public class Choice {
         this.imageType = imageType;
     }
 
+    void markImageType(boolean imageType) {
+        this.imageType = imageType;
+    }
+
     void changeContent(String contentMarkdown) {
         this.contentMarkdown = contentMarkdown;
     }
