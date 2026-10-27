@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 스킬 스크립트 공용: 백엔드 Java CLI(WorksheetCli, OcrCli)를 Gradle로 부른다. source 해서 쓴다.
-#   docx_tool <build|verify|lint> ..., ocr_tool <check|batch|split> ...
+# 스킬 스크립트 공용: 백엔드 Java CLI(WorksheetCli, OcrCli, PdfCli)를 Gradle로 부른다. source 해서 쓴다.
+#   docx_tool <build|verify|lint> ..., ocr_tool <check|batch|split> ..., pdf_tool <inspect|convert|split|answers|figures> ...
 # CLI가 마지막 줄에 찍는 exit=N을 이 함수의 종료 코드로 돌려준다.
 
 abs_path() {
@@ -25,3 +25,4 @@ java_tool() {
 
 docx_tool() { java_tool docxTool "$@"; }
 ocr_tool() { java_tool ocrTool "$@"; }
+pdf_tool() { java_tool pdfTool "$@"; }

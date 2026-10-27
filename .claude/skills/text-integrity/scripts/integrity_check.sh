@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 본문 불변 회귀 검사(CLAUDE.md 절대 원칙 1).
-#  1) OCR 원문 → 나누기 → 본문·보기 구조화: 저장해 둔 실제 Mathpix 원문(output/ocr-eval/cache)으로
-#     줄 글자 = 원문, 번호·보기 기호 말고는 글자가 바뀌지 않음을 확인한다(CachedSampleSweepTest). 원문이 없으면 건너뜀.
+#  1) PDF 변환 원문 → 나누기: 저장해 둔 실제 Mathpix PDF 변환(output/pdf-eval/cache)으로 나눈 본문 줄이
+#     원문 줄 글자의 연속된 일부인지 확인한다(BodyIntegrity). 원문·샘플이 없으면 건너뜀.
 #  2) 문제은행 → 원고 조립: ManuscriptGoldenTest(build-test에 포함)
 #  3) 원고 → docx → 역변환: 샘플 원고마다 학생용·정답지를 만들고 문제 본문을 글자 단위로 비교한다.
 #
@@ -16,20 +16,30 @@ mkdir -p "$OUT"
 
 status=0
 
-echo "== OCR 원문 → 나누기 → 구조화"
-if ls "$ROOT"/output/ocr-eval/cache/*.json > /dev/null 2>&1; then
-  (cd "$ROOT/backend" && ./gradlew -q test --tests "com.mathworksheet.split.CachedSampleSweepTest" -i) > "$OUT/ocr-split.log" 2>&1
-  if [ $? -ne 0 ]; then
-    echo "불일치: OCR 원문 → 본문 구간 (로그 $OUT/ocr-split.log)"
-    status=1
-  elif grep -q "SKIPPED" "$OUT/ocr-split.log"; then
-    echo "건너뜀: 저장된 원문을 읽지 못함"
+echo "== PDF 변환 원문 → 나누기"
+# 라벨 파일(samples/labels-pdf/*.json)의 "file"마다, 저장된 Mathpix 변환 쪽 전부(--pages cached)로 나누고
+# 본문 줄이 원문 줄 글자의 연속된 일부인지 본다(BodyIntegrity). Mathpix를 부르지 않는다.
+source "$ROOT/.claude/skills/docx-tool.sh"
+checked=0
+for label in "$ROOT"/samples/labels-pdf/*.json; do
+  [ -f "$label" ] || continue
+  file="$(node -e "console.log(JSON.parse(require('fs').readFileSync(0, 'utf8')).file)" < "$label")"
+  pdf="$ROOT/samples/pdf/$file"
+  [ -f "$pdf" ] || pdf="$(find "$ROOT/samples/pdf" -path "*/$file" | head -1)"
+  [ -n "$pdf" ] && [ -f "$pdf" ] || { echo "건너뜀: PDF 없음 ($file)"; continue; }
+  name="$(basename "$label" .json)"
+  mkdir -p "$OUT/pdf-$name"
+  pdf_tool split --pdf "$(abs_path "$pdf")" --pages cached --out "$(cd "$OUT/pdf-$name" && (pwd -W 2>/dev/null || pwd))" > "$OUT/pdf-$name.log" 2>&1
+  line="$(grep '본문 원문 대조' "$OUT/pdf-$name.log")"
+  if [ -z "$line" ]; then
+    echo "실행 오류: $name (로그 $OUT/pdf-$name.log)"; status=2
+  elif echo "$line" | grep -q '불일치 0$'; then
+    echo "일치: $name — $line"; checked=$((checked + 1))
   else
-    echo "일치: 저장된 원문 $(ls "$ROOT"/output/ocr-eval/cache/*.json | wc -l)장"
+    echo "불일치: $name — $line (로그 $OUT/pdf-$name.log)"; status=1
   fi
-else
-  echo "건너뜀: 저장된 원문 없음(output/ocr-eval/cache)"
-fi
+done
+[ $checked -eq 0 ] && echo "건너뜀: 저장된 PDF 변환 원문 또는 라벨 없음"
 
 for md in "$ROOT"/worksheet/samples/*.md; do
   name="$(basename "$md" .md)"

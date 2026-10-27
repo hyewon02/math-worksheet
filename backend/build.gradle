@@ -28,6 +28,11 @@ dependencies {
     implementation 'org.apache.poi:poi-ooxml:5.4.1'
     implementation 'io.github.java-diff-utils:java-diff-utils:4.15'
 
+    // PDF 글자 층·쪽 레이블 읽기, 그림 렌더링(v2 설계서 4장)
+    implementation 'org.apache.pdfbox:pdfbox:3.0.3'
+    // 출판사 PDF 안의 JPEG2000 사진을 렌더링하려면 필요하다(실물: 비상). 없으면 그 사진이 빈칸으로 그려진다
+    runtimeOnly 'com.github.jai-imageio:jai-imageio-jpeg2000:1.4.0'
+
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
@@ -75,5 +80,17 @@ tasks.register('ocrTool', JavaExec) {
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
     workingDir = rootProject.projectDir
     jvmArgs '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8'
+    ignoreExitValue = true
+}
+
+// v2 1단계 PDF 변환·분리 검증 도구(pdf-inspect, mathpix-pdf, pdf-split-eval, answer-eval, figure-render 스킬이 부른다)
+tasks.register('pdfTool', JavaExec) {
+    group = 'pdf'
+    description = 'PDF 조사·Mathpix PDF 변환·문제 분리·정답 매칭·그림 렌더링 CLI'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.mathworksheet.pdf.cli.PdfCli'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    workingDir = rootProject.projectDir
+    jvmArgs '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8', '-Djava.awt.headless=true'
     ignoreExitValue = true
 }

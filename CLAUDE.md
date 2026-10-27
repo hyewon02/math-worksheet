@@ -69,12 +69,12 @@ bash .claude/skills/build-test/scripts/run_tests.sh
 3. 산출물 자기 검증(미리보기, 리포트) 후 완료 기준 충족 여부를 보고하고 사용자 확인을 받는다.
 4. 개발 일지 `docs/devlog/YYYY-MM-DD-주제.md`를 쓰고 `docs/devlog/README.md` 목록에 추가한다. 백엔드 포트폴리오·면접 참고용이므로 결정 이유, 고려한 대안, 겪은 문제(증상→원인→해결), 예상 면접 질문을 남긴다. 양식은 `docs/devlog/README.md`.
 
-현재 단계: **v2 로드맵 0단계(정리) 진행 중**. 2026-10-27 기획 전환(사진·전수 검수 → PDF 자동 생성). 설계서 v2 보강 완료(실물 교과서 3곳 조사, Mathpix 18쪽 실험, 그림 렌더링 확인 — 설계서 14장, 개발 일지 2026-10-27-v2-pdf-research). **0단계 정리 완료(10-27)**: 사진 등록·OCR 큐·나누기·검수 API와 화면, 그림 손질·원본 축소를 지웠다(태그 `v1-photo`에 보관). 시험 변환·검수 경고는 `problem.quality`, 그림 올리기·크기·빼기는 `problem.figure`(`/api/problems/{id}/figures`)로 옮겼다. 서브에이전트는 `pdf-evaluator`·`docx-builder`. 아직 남은 v1 흔적: DB 테이블(사진·OCR·나누기·태그), Problem의 검수 상태·태그·휴지통, Mathpix v3/text 엔진·`OcrCli`·`ProblemSplitter`, 휴지통 화면 — 1단계 v2 데이터 모델(Flyway V5)과 PDF 변환에서 정리한다. 문제은행 화면의 원본 보기·본문 고치기·복제해서 변형 버튼은 4단계 문제 고치기 팝업과 함께 되살린다. 다음은 1단계 PDF 변환·분리 검증(`com.mathworksheet.pdf` CLI).
+현재 단계: **v2 로드맵 1단계(PDF 변환·분리 검증) 측정 완료, 사용자 확인 대기**(2026-10-27). 0단계 정리는 10-27 완료(태그 `v1-photo`에 사진 방식 보관). 1단계는 `com.mathworksheet.pdf`(inspect·convert·layout·split·answer·figure) + `./gradlew pdfTool` CLI로, DB·화면 없이 교과서 3곳 4파일을 쟀다(분리 97.3%, 정답지 답 찾음 100%, 최종 답 규칙 추출 73.7%, 본문 원문 대조 불일치 0, Mathpix 누적 148쪽, 리포트 `output/pdf-eval/20261027-225307/summary.md`). 라벨(`samples/labels-pdf/`)은 사람 확인 안 함. 남은 확인: 단원 전체 그림 실제 인쇄, Mathpix 실제 단가, 문제집 샘플. v2 데이터 모델(Flyway V5)은 3단계 시작 때 만들고 그때 v1 흔적(DB 테이블, Problem의 검수 상태·태그·휴지통, Mathpix v3/text·`OcrCli`·`ProblemSplitter`, 휴지통 화면)을 정리한다. 문제은행 화면의 원본 보기·본문 고치기·복제해서 변형 버튼은 4단계 문제 고치기 팝업과 함께 되살린다. 다음은 2단계 AI 품질 검증.
 
 - 화면 테스트: `cd frontend && npm test`(Vitest). build-test가 함께 돌린다. 화면 캡처는 Chrome 헤드리스(Edge 헤드리스는 빈 화면이 나옴).
 - 샘플 데이터로 실행: `./gradlew bootRun --args='--spring.profiles.active=dev'`(문제은행이 비어 있으면 `worksheet/samples/sample-01.problems.json` 12문제를 넣는다)
 - Mathpix 측정: 호출 전 쪽 수와 예상 비용을 사용자에게 확인받는다. 실행마다 쪽 수 상한을 두고, "파일 해시 + 쪽" 캐시(`output/pdf-eval/cache/`)로 같은 쪽을 다시 변환하지 않는다. Mathpix·LLM을 부르는 테스트는 가짜 서버만 쓴다.
-- 실험용 도구(정식 스킬이 생기기 전): `output/pdf-eval/tools/`(E0 글자 층 조사, E1 Mathpix PDF 변환, E2 PDFBox 그림 렌더링). 결과는 `output/pdf-eval/{실행ID}/summary.md`.
+- PDF 측정 스킬: `pdf-inspect`·`mathpix-pdf`·`pdf-split-eval`·`answer-eval`·`figure-render`(모두 `./gradlew pdfTool` 호출). 개발용 일괄 실행은 `output/pdf-eval/tools/full_run.sh <출력> [split|answers|figures|all]`(저장된 변환만 재생). 결과는 `output/pdf-eval/{실행ID}/summary.md`.
 - 원고 조립 회귀: `ManuscriptGoldenTest`가 DB → 원고 결과를 `sample-01.md`와 글자 단위로 비교한다. 기대값(원고)을 고치지 말고 조립 코드를 고친다.
 
 ## 7. 스킬·서브에이전트 호출 규칙
@@ -83,11 +83,11 @@ bash .claude/skills/build-test/scripts/run_tests.sh
 | --- | --- |
 | 코드 변경 후 항상 | build-test |
 | 본문 저장·조립·변환 경로 코드 변경 | text-integrity |
-| PDF 구조·변환·분리·정답 매칭·그림 품질 측정, 분리·매칭 규칙이나 출판사 설정 변경 | pdf-evaluator 서브에이전트(만들기 전에는 메인이 `output/pdf-eval/tools/`로 실행) |
+| PDF 구조·변환·분리·정답 매칭·그림 품질 측정, 분리·매칭 규칙이나 출판사 설정 변경 | pdf-evaluator 서브에이전트(pdf-inspect, mathpix-pdf, pdf-split-eval, answer-eval, figure-render) |
 | AI 분류·요약·변형 품질 측정, 모델·프롬프트 변경 | ai-evaluator 서브에이전트(2단계에서 만듦) |
 | 형식 파일·Lua 필터·원고 조립·답지(해설·채점 기준·난이도 표)·그림 배치·그림 틀 | docx-builder 서브에이전트(docx-build, roundtrip-verify, template-lint, docx-preview) |
 
-- 기존 `ocr-evaluator`·`mathpix-ocr`·`split-eval`은 사진(v3/text)용이다. 설계서 16장대로 `pdf-evaluator`·`mathpix-pdf`·`pdf-inspect`·`pdf-split-eval`·`answer-eval`·`figure-render`로 바꾼다.
+- v1 사진용 스킬 `mathpix-ocr`·`split-eval`은 3단계 v1 정리 때 지운다(지금은 쓰지 않음).
 - 서브에이전트끼리는 직접 호출하지 않는다. 메인이 조율한다.
 - 서브에이전트에는 경로와 짧은 변경 요구만 인라인으로 넘기고, 결과는 `summary.md` 경로와 한 줄 결론으로 받는다.
 
