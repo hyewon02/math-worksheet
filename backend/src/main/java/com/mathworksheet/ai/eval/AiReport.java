@@ -119,6 +119,12 @@ public final class AiReport {
             sameSub += Objects.equals(h.data().get("subUnit"), s.data().get("subUnit")) ? 1 : 0;
             newTypes += Boolean.TRUE.equals(s.data().get("newType")) ? 1 : 0;
         }
+        long simple = items(run, "분류:" + AiTasks.SONNET).stream().filter(i -> Boolean.TRUE.equals(i.data().get("simple"))).count();
+        long simpleBoth = items(run, "분류:" + AiTasks.HAIKU).stream().filter(h -> {
+            Item s = find(run, "분류:" + AiTasks.SONNET, h.id());
+            return s != null && s.data() != null && Objects.equals(h.data().get("simple"), s.data().get("simple"));
+        }).count();
+        md.append(String.format("- 단순 문제 판정(Sonnet): %d문제, 두 모델 판정 일치 %d/%d%n", simple, simpleBoth, both));
         md.append(String.format("- 두 모델 일치: 소단원 %d/%d (%s), 유형 %d/%d (%s)%n- Sonnet이 새 유형을 만든 문제: %d%n",
                 sameSub, both, pct(sameSub, both), sameType, both, pct(sameType, both), newTypes));
         md.append("- 선생님 판단 비교: `review-types.md`에 맞음/틀림 표시 후 집계\n");
@@ -241,7 +247,8 @@ public final class AiReport {
         Map<String, EvalProblem> byId = new LinkedHashMap<>();
         all.forEach(p -> byId.put(p.id(), p));
         StringBuilder md = new StringBuilder("# 유형 확인표(선생님용)\n\n");
-        md.append("마지막 칸에 O(맞음) 또는 X(틀림)를 적어 주세요. 틀리면 맞는 유형을 짧게 적어 주셔도 됩니다.\n\n");
+        md.append("마지막 칸에 O(맞음) 또는 X(틀림)를 적어 주세요. 틀리면 맞는 유형을 짧게 적어 주셔도 됩니다.\n");
+        md.append("\"단순\" 칸은 AI가 시험지에서 뺄 단순 문제(O/X·용어 빈칸 등)로 본 것입니다. 판정이 틀리면 같이 적어 주세요.\n\n");
         run.types().forEach((unit, ts) -> {
             md.append("**").append(unit).append(" 대표 유형**\n\n");
             for (Typed t : ts) {
@@ -249,7 +256,7 @@ public final class AiReport {
             }
             md.append('\n');
         });
-        md.append("| # | 문제(첫머리) | 소단원 | 유형(AI) | 난이도(AI / 책) | 맞음? |\n| --- | --- | --- | --- | --- | --- |\n");
+        md.append("| # | 문제(첫머리) | 소단원 | 유형(AI) | 난이도(AI / 책) | 단순 | 맞음? |\n| --- | --- | --- | --- | --- | --- | --- |\n");
         int k = 1;
         for (Item i : items(run, "분류:" + AiTasks.SONNET)) {
             EvalProblem p = byId.get(i.id());
@@ -257,7 +264,7 @@ public final class AiReport {
                     .append(i.data().get("subUnit")).append(" | ").append(i.data().get("type"))
                     .append(Boolean.TRUE.equals(i.data().get("newType")) ? " (새 유형)" : "").append(" | ")
                     .append(i.data().get("difficulty")).append(" / ").append("null".equals(i.data().get("book")) ? "-" : i.data().get("book"))
-                    .append(" |  |\n");
+                    .append(" | ").append(Boolean.TRUE.equals(i.data().get("simple")) ? "단순" : "").append(" |  |\n");
         }
         return md.toString();
     }

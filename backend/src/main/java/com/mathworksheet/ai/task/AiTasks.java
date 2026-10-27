@@ -83,13 +83,15 @@ public final class AiTasks {
 
     // ---------- 난이도·유형 분류 ----------
 
-    public record Classified(String subUnit, String type, boolean newType, String difficulty, String reason, Response response) {
+    /** @param simple 계산·추론 없는 개념 확인 문제(O/X, 용어 빈칸 등). 시험지에서 뽑지 않는다(설계서 5장 B) */
+    public record Classified(String subUnit, String type, boolean newType, String difficulty, boolean simple, String reason,
+                             Response response) {
     }
 
     public Classified classify(ProblemInput p, StandardUnits.Unit unit, List<Typed> types, String model) {
         ObjectNode schema = schema("""
-                {"type":"object","additionalProperties":false,"required":["subUnit","type","newType","difficulty","reason"],"properties":{
-                  "subUnit":{"type":"string"},"type":{"type":"string","minLength":2},"newType":{"type":"boolean"},
+                {"type":"object","additionalProperties":false,"required":["subUnit","type","newType","difficulty","simple","reason"],"properties":{
+                  "subUnit":{"type":"string"},"type":{"type":"string","minLength":2},"newType":{"type":"boolean"},"simple":{"type":"boolean"},
                   "difficulty":{"type":"string","enum":["하","중","상"]},"reason":{"type":"string"}}}""");
         ((ObjectNode) schema.at("/properties/subUnit")).set("enum", strings(unit.subs()));
         StringBuilder u = new StringBuilder();
@@ -109,11 +111,14 @@ public final class AiTasks {
                    하: 개념·공식을 바로 한 번 쓰면 되는 문제
                    중: 두세 단계 풀이나 조건 해석이 필요한 문제
                    상: 여러 개념을 엮거나, 추론·설명(서술)이 필요하거나, 실수하기 쉬운 함정이 있는 문제
-                4. reason에 판단 근거를 한 줄로.""");
+                4. simple: 계산이나 추론 없이 개념만 확인하는 단순 문제면 true.
+                   예: O/X로 답하는 문제, 빈칸에 용어·기호만 채우는 문제, 정의를 그대로 묻는 문제.
+                   식을 세우거나 값을 구해야 하면 쉬워도 false.
+                5. reason에 판단 근거를 한 줄로.""");
         Response r = call(new Request(Purpose.CLASSIFY, model, SYSTEM, u.toString(), "classify", schema, 1000, 0));
         JsonNode o = r.output();
         return new Classified(o.path("subUnit").asText(), o.path("type").asText(), o.path("newType").asBoolean(),
-                o.path("difficulty").asText(), o.path("reason").asText(), r);
+                o.path("difficulty").asText(), o.path("simple").asBoolean(), o.path("reason").asText(), r);
     }
 
     // ---------- 해설 요약·채점 기준 ----------

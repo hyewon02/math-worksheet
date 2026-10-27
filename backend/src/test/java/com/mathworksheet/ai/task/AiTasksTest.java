@@ -64,7 +64,7 @@ class AiTasksTest {
 
     @Test
     void 분류_지시에는_책의_난이도_표시와_구역_이름이_들어가지_않는다() {
-        var fake = new FakeLlm(r -> "{\"subUnit\":\"다각형\",\"type\":\"정다각형 찾기\",\"newType\":false,\"difficulty\":\"중\",\"reason\":\"두 단계\"}");
+        var fake = new FakeLlm(r -> "{\"subUnit\":\"다각형\",\"type\":\"정다각형 찾기\",\"newType\":false,\"difficulty\":\"중\",\"simple\":false,\"reason\":\"두 단계\"}");
         var unit = new StandardUnits.Unit(1, 2, "평면도형의 성질", List.of("다각형", "원과 부채꼴"));
         var c = new AiTasks(fake).classify(P, unit, List.of(new AiTasks.Typed("다각형", "정다각형 찾기", "")), AiTasks.HAIKU);
         assertThat(c.difficulty()).isEqualTo("중");

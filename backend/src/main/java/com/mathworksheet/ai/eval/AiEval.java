@@ -185,7 +185,7 @@ public final class AiEval {
                     step(items, "분류:" + model, p.id(), () -> {
                         Classified c = ai.classify(p.input(p.ruleAnswer()), unit, t, model);
                         return new Out<>(c, c.response(), Map.of("subUnit", c.subUnit(), "type", c.type(), "newType", c.newType(),
-                                "difficulty", c.difficulty(), "book", String.valueOf(p.bookLevel()), "reason", c.reason()));
+                                "difficulty", c.difficulty(), "simple", c.simple(), "book", String.valueOf(p.bookLevel()), "reason", c.reason()));
                     });
                 }
             }
