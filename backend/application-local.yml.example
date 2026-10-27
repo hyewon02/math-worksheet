@@ -4,3 +4,5 @@ app:
   mathpix:
     app-id: your_app_id
     app-key: your_app_key
+  llm:
+    api-key: your_api_key   # Anthropic(Claude) API 키. 환경 변수 ANTHROPIC_API_KEY로도 된다

@@ -1,0 +1,45 @@
+package com.mathworksheet.ai;
+
+import com.fasterxml.jackson.databind.JsonNode;
+
+/**
+ * LLM을 부르는 유일한 통로(CLAUDE.md 절대 원칙 2). 허용 용도는 {@link Purpose}뿐이고, 답은 늘 JSON 스키마로 받는다.
+ * 테스트·재생은 가짜 구현이나 {@link CachedLlmClient}의 저장본을 쓴다.
+ */
+public interface LlmClient {
+
+    /** 허용 용도. 원본 본문·보기·정답지 정답을 바꾸는 용도는 없다 */
+    enum Purpose {
+        CLASSIFY("난이도·유형 분류"),
+        UNIT_TYPES("표준 단원·대표 유형 추천"),
+        TOC("목차 해석"),
+        SUMMARY("해설 요약·채점 기준"),
+        ANSWER_QUOTE("정답 찾기 보조(원문 인용)"),
+        VARIANT("변형 문제 생성"),
+        SOLVE("독립 풀이");
+
+        public final String label;
+
+        Purpose(String label) {
+            this.label = label;
+        }
+    }
+
+    /**
+     * @param schemaName 구조화 출력 이름(영문)
+     * @param schema     답 JSON 스키마
+     */
+    record Request(Purpose purpose, String model, String system, String user, String schemaName, JsonNode schema,
+                   int maxTokens, double temperature) {
+    }
+
+    /** @param cached 저장본에서 읽었으면 true(비용 0) */
+    record Response(JsonNode output, String model, int inputTokens, int outputTokens, long millis, boolean cached) {
+
+        public double cost() {
+            return cached ? 0 : LlmPrices.cost(model, inputTokens, outputTokens);
+        }
+    }
+
+    Response call(Request request);
+}

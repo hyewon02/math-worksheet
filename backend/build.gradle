@@ -94,3 +94,14 @@ tasks.register('pdfTool', JavaExec) {
     jvmArgs '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8', '-Djava.awt.headless=true'
     ignoreExitValue = true
 }
+
+tasks.register('aiTool', JavaExec) {
+    group = 'ai'
+    description = 'AI 품질 측정 CLI(2단계): 분류·대표 유형·해설 요약·정답 인용·변형·독립 풀이'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.mathworksheet.ai.cli.AiCli'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    workingDir = rootProject.projectDir
+    jvmArgs '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8'
+    ignoreExitValue = true
+}

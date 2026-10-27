@@ -26,3 +26,4 @@ java_tool() {
 docx_tool() { java_tool docxTool "$@"; }
 ocr_tool() { java_tool ocrTool "$@"; }
 pdf_tool() { java_tool pdfTool "$@"; }
+ai_tool() { java_tool aiTool "$@"; }
