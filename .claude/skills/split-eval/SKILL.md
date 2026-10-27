@@ -1,6 +1,6 @@
 ---
 name: split-eval
-description: Mathpix 원문 JSON과 라벨로 문제 자동 분할 정확도를 계산한다. 로드맵 1단계, 분할 정규식 변경 후 사용.
+description: (v1 사진용. v2 1단계에서 pdf-split-eval로 교체 예정) Mathpix 원문 JSON과 라벨로 문제 자동 분할 정확도를 계산한다. 로드맵 1단계, 분할 정규식 변경 후 사용.
 ---
 
 # split-eval

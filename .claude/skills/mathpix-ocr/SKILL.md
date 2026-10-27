@@ -1,6 +1,6 @@
 ---
 name: mathpix-ocr
-description: 샘플 쪽 사진을 Mathpix v3/text로 호출해 원문 JSON을 저장하고 사용량을 집계한다. 로드맵 1단계, Mathpix 연동 코드 작성·디버깅, OCR 옵션 변경 시 사용.
+description: (v1 사진용. v2 1단계에서 mathpix-pdf로 교체 예정, PDF에는 쓰지 않는다) 샘플 쪽 사진을 Mathpix v3/text로 호출해 원문 JSON을 저장하고 사용량을 집계한다. 로드맵 1단계, Mathpix 연동 코드 작성·디버깅, OCR 옵션 변경 시 사용.
 ---
 
 # mathpix-ocr

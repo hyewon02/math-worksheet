@@ -69,7 +69,7 @@ bash .claude/skills/build-test/scripts/run_tests.sh
 3. 산출물 자기 검증(미리보기, 리포트) 후 완료 기준 충족 여부를 보고하고 사용자 확인을 받는다.
 4. 개발 일지 `docs/devlog/YYYY-MM-DD-주제.md`를 쓰고 `docs/devlog/README.md` 목록에 추가한다. 백엔드 포트폴리오·면접 참고용이므로 결정 이유, 고려한 대안, 겪은 문제(증상→원인→해결), 예상 면접 질문을 남긴다. 양식은 `docs/devlog/README.md`.
 
-현재 단계: **v2 로드맵 0단계(정리) 진행 중**. 2026-10-27 기획 전환(사진·전수 검수 → PDF 자동 생성). 설계서 v2 보강 완료(실물 교과서 3곳 조사, Mathpix 18쪽 실험, 그림 렌더링 확인 — 설계서 14장, 개발 일지 2026-10-27-v2-pdf-research). 남은 0단계: 스킬·서브에이전트를 설계서 16장대로 갱신, 사진 방식 코드를 13장 기준으로 정리(폐기 코드는 태그로 보관). 다음은 1단계 PDF 변환·분리 검증(`com.mathworksheet.pdf` CLI). v1 시절 코드(사진 등록·검수 화면 등)는 아직 저장소에 남아 있다.
+현재 단계: **v2 로드맵 0단계(정리) 진행 중**. 2026-10-27 기획 전환(사진·전수 검수 → PDF 자동 생성). 설계서 v2 보강 완료(실물 교과서 3곳 조사, Mathpix 18쪽 실험, 그림 렌더링 확인 — 설계서 14장, 개발 일지 2026-10-27-v2-pdf-research). **0단계 정리 완료(10-27)**: 사진 등록·OCR 큐·나누기·검수 API와 화면, 그림 손질·원본 축소를 지웠다(태그 `v1-photo`에 보관). 시험 변환·검수 경고는 `problem.quality`, 그림 올리기·크기·빼기는 `problem.figure`(`/api/problems/{id}/figures`)로 옮겼다. 서브에이전트는 `pdf-evaluator`·`docx-builder`. 아직 남은 v1 흔적: DB 테이블(사진·OCR·나누기·태그), Problem의 검수 상태·태그·휴지통, Mathpix v3/text 엔진·`OcrCli`·`ProblemSplitter`, 휴지통 화면 — 1단계 v2 데이터 모델(Flyway V5)과 PDF 변환에서 정리한다. 문제은행 화면의 원본 보기·본문 고치기·복제해서 변형 버튼은 4단계 문제 고치기 팝업과 함께 되살린다. 다음은 1단계 PDF 변환·분리 검증(`com.mathworksheet.pdf` CLI).
 
 - 화면 테스트: `cd frontend && npm test`(Vitest). build-test가 함께 돌린다. 화면 캡처는 Chrome 헤드리스(Edge 헤드리스는 빈 화면이 나옴).
 - 샘플 데이터로 실행: `./gradlew bootRun --args='--spring.profiles.active=dev'`(문제은행이 비어 있으면 `worksheet/samples/sample-01.problems.json` 12문제를 넣는다)

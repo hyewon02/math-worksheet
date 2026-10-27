@@ -61,6 +61,7 @@ cd frontend && npm run build       # backend static 폴더로 출력
 | GET | `/api/problems/{id}` | 문제 하나(보기·그림·묶음 포함) |
 | PATCH | `/api/problems/{id}/answer` | 정답 수정. `version`이 다르면 409 |
 | POST | `/api/problems/{id}/variant` | 복제해서 직접 변형 |
+| POST / PATCH / DELETE | `/api/problems/{id}/figures[/{marker}]` | 그림 올리기 / 크기 / 빼기(`version` 확인) |
 | GET | `/api/figures/{marker}` | 그림 |
 | GET | `/api/templates` | 시험지 형식 목록 |
 | GET / POST | `/api/worksheets` | 저장된 시험지 목록 / 새 시험지(문제 내용을 스냅샷으로 복사) |

@@ -13,24 +13,20 @@ public record AppProperties(Path dataDir, Mathpix mathpix, Pandoc pandoc, String
 
     public AppProperties {
         if (ocr == null) {
-            ocr = new Ocr(null, null, 0, null);
+            ocr = new Ocr(null, null);
         }
     }
 
     /**
-     * OCR 작업 대기열(설계서 5장 2단계).
+     * OCR 엔진 선택. v1(사진, v3/text) 엔진이며 1단계에서 PDF 변환(v3/pdf)으로 바뀐다(설계서 13장).
      *
-     * @param engine    "mathpix"(기본) 또는 "replay"(개발용: 저장해 둔 원문을 사진 지문으로 찾아 돌려준다. Mathpix를 부르지 않음)
+     * @param engine    "mathpix"(기본) 또는 "replay"(개발용: 저장해 둔 원문을 지문으로 찾아 돌려준다. Mathpix를 부르지 않음)
      * @param replayDir replay 엔진이 읽는 폴더({sha256}.json)
-     * @param workers   동시에 처리하는 사진 수(2~4)
-     * @param worker    false면 대기열을 자동으로 돌리지 않는다(테스트가 직접 돌린다)
      */
-    public record Ocr(String engine, Path replayDir, int workers, Boolean worker) {
+    public record Ocr(String engine, Path replayDir) {
 
         public Ocr {
             engine = engine == null || engine.isBlank() ? "mathpix" : engine;
-            workers = workers <= 0 ? 3 : Math.clamp(workers, 1, 4);
-            worker = worker == null || worker;
         }
     }
 

@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { api, ApiError, query } from '../../api/client'
 import { GRADES } from '../../api/types'
-import type { Page, ProblemType, ProblemView, ReviewView } from '../../api/types'
+import type { Page, ProblemType, ProblemView } from '../../api/types'
 import { renderMarkdown } from '../../preview/render'
-import OriginalView from '../review/OriginalView'
 import { addProblem, contains } from '../compose/draft'
 import { useDraft } from '../compose/useDraft'
 
@@ -34,7 +33,6 @@ export default function BankPage() {
   const [result, setResult] = useState<Page<ProblemView> | null>(null)
   const [textbooks, setTextbooks] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [original, setOriginal] = useState<ReviewView | null>(null)
   const [draft, setDraft] = useDraft()
 
   const load = useCallback(async () => {
@@ -62,14 +60,6 @@ export default function BankPage() {
   const search = () => {
     setPage(0)
     setApplied(filter)
-  }
-
-  const showOriginal = async (id: number) => {
-    try {
-      setOriginal(await api.get<ReviewView>(`/api/review/problems/${id}`))
-    } catch (e) {
-      setError((e as ApiError).message)
-    }
   }
 
   return (
@@ -144,7 +134,6 @@ export default function BankPage() {
                 added={contains(draft, p.id)}
                 onAdd={() => setDraft(addProblem(draft, p))}
                 onRemove={() => setDraft({ ...draft, items: draft.items.filter((i) => i.problemId !== p.id) })}
-                onOriginal={() => showOriginal(p.id)}
                 onChanged={load}
                 onError={setError}
               />
@@ -166,15 +155,6 @@ export default function BankPage() {
         </>
       )}
 
-      {original && (
-        <div className="dialog-backdrop" onClick={() => setOriginal(null)}>
-          <div className="dialog wide" onClick={(e) => e.stopPropagation()}>
-            <h2>원본 보기</h2>
-            <OriginalView regions={original.regions} figureHints={[]} lowConfidence={[]} cropping={false} onCrop={() => undefined} />
-            <button onClick={() => setOriginal(null)}>닫기</button>
-          </div>
-        </div>
-      )}
     </div>
   )
 }
@@ -188,25 +168,14 @@ function ProblemCard(p: {
   added: boolean
   onAdd: () => void
   onRemove: () => void
-  onOriginal: () => void
   onChanged: () => void
   onError: (m: string) => void
 }) {
-  const navigate = useNavigate()
   const pr = p.problem
   const figures = [...pr.figures, ...(pr.group?.figures ?? [])]
   const figure = (m: string) => figures.find((f) => f.marker === m)
   const render = (text: string) => ({ __html: renderMarkdown(text, { figure }) })
   const [editing, setEditing] = useState(false)
-
-  const variant = async () => {
-    try {
-      const r = await api.post<{ id: number }>(`/api/problems/${pr.id}/variant`)
-      navigate(`/review/problem/${r.id}`, { state: { flash: '복제했습니다. 숫자를 바꾸고 정답을 새로 넣어 주세요.' } })
-    } catch (e) {
-      p.onError((e as ApiError).message)
-    }
-  }
 
   const remove = async () => {
     if (!window.confirm('이 문제를 휴지통으로 옮길까요? 30일 안에는 휴지통에서 되살릴 수 있습니다.')) return
@@ -266,11 +235,7 @@ function ProblemCard(p: {
       )}
       <footer className="row">
         {p.added ? <button onClick={p.onRemove}>담기 취소</button> : <button className="primary" onClick={p.onAdd}>담기</button>}
-        <button onClick={p.onOriginal}>원본 보기</button>
-        <button onClick={variant} title="숫자만 바꾼 문제를 만들 때. 원본은 그대로 둡니다">
-          복제해서 변형
-        </button>
-        <Link to={`/review/problem/${pr.id}`}>본문 고치기</Link>
+        {/* 원본 보기·본문 고치기·복제해서 변형은 v2 문제 고치기 팝업(로드맵 4단계)과 함께 다시 붙인다 */}
         {isServerPc() && (
           <button className="danger" onClick={remove}>
             삭제
