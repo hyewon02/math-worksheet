@@ -128,7 +128,7 @@ public final class AiEval {
         List<List<EvalProblem>> queues = new ArrayList<>();
         for (List<EvalProblem> ps : bySet.values()) {
             queues.add(new ArrayList<>(shuffled(ps).stream()
-                    .filter(p -> !p.hasFigure() && answers.get(p.id()) != null && !p.body().contains("[그림")).toList()));
+                    .filter(p -> !p.hasFigure() && !p.body().contains("그림") && checkable(answers.get(p.id()), p.body())).toList()));
         }
         List<EvalProblem> out = new ArrayList<>();
         while (out.size() < total && queues.stream().anyMatch(q -> !q.isEmpty())) {
@@ -139,6 +139,18 @@ public final class AiEval {
             }
         }
         return out;
+    }
+
+    /**
+     * 값으로 검산할 수 있는 문제인가: 답이 짧은 값이고(설명·예시·작도 순서가 아님), 본문이 작도·설명을 시키지 않는다.
+     * 본문에 "그림"이 있으면 그림 표시가 빠졌어도 그림이 있는 문제로 본다(AI는 그림을 볼 수 없다).
+     */
+    static boolean checkable(String answer, String body) {
+        if (answer == null || answer.isBlank() || answer.contains("예시") || answer.contains("풀이")) {
+            return false;
+        }
+        String bare = answer.replaceAll("\\\\[a-zA-Z]+|[\\\\{}()\\s]", "");
+        return bare.length() <= 40 && !body.matches("(?s).*(작도|설명하시오|설명하여라|이유를 쓰시오).*");
     }
 
     // ---------- 실행 ----------
@@ -271,6 +283,11 @@ public final class AiEval {
         if (choice) {
             if (s.choiceAnswer() != v.choiceAnswer()) {
                 return new AnswerCompare.Verdict(false, "보기 번호가 다름(" + v.choiceAnswer() + " / " + s.choiceAnswer() + ")");
+            }
+            // 답 칸에 보기 번호만 썼으면(④) 번호가 같은 것으로 본다
+            String only = v.joinedAnswer().strip();
+            if (only.length() == 1 && "①②③④⑤".indexOf(only.charAt(0)) + 1 == v.choiceAnswer()) {
+                return new AnswerCompare.Verdict(true, "같음(보기 번호)");
             }
             String chosen = v.choiceAnswer() >= 1 && v.choiceAnswer() <= v.choices().size() ? v.choices().get(v.choiceAnswer() - 1) : "";
             AnswerCompare.Verdict value = AnswerCompare.compare(v.joinedAnswer(), chosen);

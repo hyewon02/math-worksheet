@@ -74,7 +74,7 @@ public final class AiTasks {
                 - 유형은 풀이 방법이 같은 문제 묶음이다. 이름은 선생님이 바로 알아보는 짧은 말로(예: "다각형의 대각선의 개수").
                 - description은 그 유형 문제가 무엇을 묻는지 한 줄.
                 - 위 문제에 없더라도 이 소단원 내신에 자주 나오는 유형이면 넣어도 된다.""");
-        Response r = call(new Request(Purpose.UNIT_TYPES, SONNET, SYSTEM, u.toString(), "unit_types", schema, 4000, 0));
+        Response r = call(new Request(Purpose.UNIT_TYPES, SONNET, SYSTEM, u.toString(), "unit_types", schema, 16000, "medium"));
         List<Typed> types = new ArrayList<>();
         r.output().path("types").forEach(t -> types.add(new Typed(t.path("subUnit").asText(), t.path("name").asText(),
                 t.path("description").asText())));
@@ -115,7 +115,7 @@ public final class AiTasks {
                    예: O/X로 답하는 문제, 빈칸에 용어·기호만 채우는 문제, 정의를 그대로 묻는 문제.
                    식을 세우거나 값을 구해야 하면 쉬워도 false.
                 5. reason에 판단 근거를 한 줄로.""");
-        Response r = call(new Request(Purpose.CLASSIFY, model, SYSTEM, u.toString(), "classify", schema, 1000, 0));
+        Response r = call(new Request(Purpose.CLASSIFY, model, SYSTEM, u.toString(), "classify", schema, 8000, "low"));
         JsonNode o = r.output();
         return new Classified(o.path("subUnit").asText(), o.path("type").asText(), o.path("newType").asBoolean(),
                 o.path("difficulty").asText(), o.path("simple").asBoolean(), o.path("reason").asText(), r);
@@ -142,7 +142,7 @@ public final class AiTasks {
                    풀이에 없는 계산이나 주장을 더하지 않는다. 풀이에 다른 문제의 내용이 섞여 있으면 뺀다.
                 2. rubric: 서술형이고 정답지 채점 기준이 없을 때만 단계별 채점 기준을 "단계 - 비율%" 줄로 쓴다(합 100%).
                    그 밖에는 빈 문자열.""");
-        Response r = call(new Request(Purpose.SUMMARY, HAIKU, SYSTEM, u.toString(), "summary", schema, 1200, 0));
+        Response r = call(new Request(Purpose.SUMMARY, HAIKU, SYSTEM, u.toString(), "summary", schema, 8000, "low"));
         return new Summary(r.output().path("summary").asText(), r.output().path("rubric").asText(), r);
     }
 
@@ -165,7 +165,7 @@ public final class AiTasks {
                 - 하위 문항이 여럿이면 하위 문항 답이 이어져 있는 연속된 한 구간을 고른다.
                 - 답만 고르고 풀이 과정은 넣지 않는다. 등식이면 답이 되는 값 쪽만.
                 - 답이 그림이거나 원문에 없으면 found=false, quote는 빈 문자열.""");
-        Response r = call(new Request(Purpose.ANSWER_QUOTE, SONNET, SYSTEM, u.toString(), "answer_quote", schema, 800, 0));
+        Response r = call(new Request(Purpose.ANSWER_QUOTE, SONNET, SYSTEM, u.toString(), "answer_quote", schema, 8000, "low"));
         boolean found = r.output().path("found").asBoolean();
         String q = r.output().path("quote").asText().strip();
         if (!found || q.isEmpty()) {
@@ -208,7 +208,8 @@ public final class AiTasks {
                 - 답은 정수, 간단한 분수, π를 포함한 간단한 식처럼 깔끔한 값이 되게 숫자를 고른다.
                 - 원문의 문장 틀을 따라도 된다. 하위 문항 수는 원문과 같게 하고 body에 (1), (2)…로 쓴다.
                 - 객관식이면 body에는 질문만 쓰고 choices에 보기 5개(정답 포함, 서로 다르고 그럴듯한 오답),
-                  choiceAnswer에 정답 보기 번호(1~5). 주관식이면 choices=[], choiceAnswer=0.
+                  choiceAnswer에 정답 보기 번호(1~5), answers에는 정답 보기의 내용(번호 기호가 아니라)을 쓴다.
+                  주관식이면 choices=[], choiceAnswer=0.
                 - answers에 하위 문항별 답(하위 문항이 없으면 1개). 단위가 있으면 붙인다.
                 - explanation은 2~4줄 풀이(최종 답 포함), changes는 원문에서 무엇을 바꿨는지 한 줄.
                 - 서술형이면 rubric에 "단계 - 비율%" 줄(합 100%), 아니면 빈 문자열.
@@ -218,7 +219,7 @@ public final class AiTasks {
             u.append("\n\n(").append(attempt).append("번째 시도) 앞 시도는 검산에서 떨어졌다: ").append(feedback)
                     .append("\n같은 실수를 하지 않게 숫자를 새로 골라 다시 만든다.");
         }
-        Response r = call(new Request(Purpose.VARIANT, OPUS, SYSTEM, u.toString(), "variant", schema, 3000, 0.7));
+        Response r = call(new Request(Purpose.VARIANT, OPUS, SYSTEM, u.toString(), "variant", schema, 16000, "medium"));
         JsonNode o = r.output();
         List<String> choices = texts(o.path("choices"));
         List<String> answers = texts(o.path("answers"));
@@ -281,8 +282,10 @@ public final class AiTasks {
                 할 일: 이 문제를 직접 풀어 정확한 답을 낸다.
                 - work에 핵심 풀이를 2~4줄로 먼저 쓴다.
                 - answers에 하위 문항별 답을 차례로(하위 문항이 없으면 1개). 단위가 있으면 붙인다.
+                - answers에는 답만 쓴다(근거·설명·괄호 속 계산 없이).
+                - "다음 중 ~인 것을 모두 고르시오"처럼 항목을 고르는 문제는 고른 항목 번호를 answers 한 칸에 "(1), (3)"처럼 쓴다.
                 - 보기가 있으면 choiceAnswer에 정답 보기 번호(1~5), 없으면 0.""");
-        Response r = call(new Request(Purpose.SOLVE, SONNET, SYSTEM, u.toString(), "solve", schema, 2500, 0));
+        Response r = call(new Request(Purpose.SOLVE, SONNET, SYSTEM, u.toString(), "solve", schema, 16000, "medium"));
         return new Solved(texts(r.output().path("answers")), r.output().path("choiceAnswer").asInt(), r.output().path("work").asText(), r);
     }
 

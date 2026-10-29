@@ -38,8 +38,8 @@ class ClaudeLlmClientTest {
     final AtomicInteger failuresLeft = new AtomicInteger();
     volatile int failStatus = 529;
     volatile String reply = """
-            {"model":"claude-haiku-5-5-20261001","stop_reason":"tool_use","usage":{"input_tokens":1000,"output_tokens":200},
-             "content":[{"type":"tool_use","name":"classify","input":{"difficulty":"중"}}]}""";
+            {"model":"claude-haiku-5-5","stop_reason":"end_turn","usage":{"input_tokens":1000,"output_tokens":200},
+             "content":[{"type":"thinking","thinking":""},{"type":"text","text":"{\\"difficulty\\":\\"중\\"}"}]}""";
     final List<Duration> sleeps = new ArrayList<>();
 
     static final ObjectMapper JSON = new ObjectMapper();
@@ -73,11 +73,12 @@ class ClaudeLlmClientTest {
 
     static Request request() throws IOException {
         return new Request(Purpose.CLASSIFY, "claude-haiku-5-5", "지시", "문제", "classify",
-                JSON.readTree("{\"type\":\"object\",\"properties\":{\"difficulty\":{\"type\":\"string\"}}}"), 500, 0);
+                JSON.readTree("{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"difficulty\"],"
+                        + "\"properties\":{\"difficulty\":{\"type\":\"string\",\"minLength\":1}}}"), 500, "low");
     }
 
     @Test
-    void 정해진_도구를_강제로_부르게_하고_도구_입력을_답으로_받는다() throws IOException {
+    void JSON_스키마_응답_형식으로_요청하고_생각_블록_뒤의_글을_답으로_받는다() throws IOException {
         LlmClient.Response r = client(Optional.of("sk-test-0000")).call(request());
 
         assertThat(r.output().path("difficulty").asText()).isEqualTo("중");
@@ -85,8 +86,13 @@ class ClaudeLlmClientTest {
         assertThat(r.model()).isEqualTo("claude-haiku-5-5");
         assertThat(r.cost()).isEqualTo((1000 * 0.10 + 200 * 0.50) / 1_000_000.0);
         var body = JSON.readTree(bodies.getFirst());
-        assertThat(body.path("tool_choice").path("name").asText()).isEqualTo("classify");
-        assertThat(body.path("tools").get(0).path("input_schema").path("type").asText()).isEqualTo("object");
+        assertThat(body.has("tool_choice")).isFalse();
+        assertThat(body.has("temperature")).isFalse();
+        assertThat(body.at("/output_config/effort").asText()).isEqualTo("low");
+        assertThat(body.at("/output_config/format/type").asText()).isEqualTo("json_schema");
+        // API가 받지 않는 제약은 보낼 때만 뺀다
+        assertThat(body.at("/output_config/format/schema/properties/difficulty").has("minLength")).isFalse();
+        assertThat(request().schema().at("/properties/difficulty").has("minLength")).isTrue();
         assertThat(keys).containsExactly("sk-test-0000");
     }
 
@@ -118,7 +124,7 @@ class ClaudeLlmClientTest {
         assertThat(again.cached()).isTrue();
         assertThat(again.cost()).isZero();
         assertThat(bodies).hasSize(1);
-        Request other = new Request(Purpose.CLASSIFY, "claude-haiku-5-5", "지시", "다른 문제", "classify", request().schema(), 500, 0);
+        Request other = new Request(Purpose.CLASSIFY, "claude-haiku-5-5", "지시", "다른 문제", "classify", request().schema(), 500, "low");
         assertThatThrownBy(() -> cached.call(other)).isInstanceOf(LlmBudgetException.class);
         assertThat(bodies).hasSize(1);
 

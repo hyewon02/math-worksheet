@@ -110,7 +110,17 @@ public final class AnswerCompare {
         return out;
     }
 
+    /** "∠BOC (또는 ∠COB)"처럼 정답지가 다른 표기를 함께 적었으면 어느 쪽과 같아도 된다 */
+    private static final Pattern ALSO = Pattern.compile("^(.*?)\\s*[(（]\\s*또는\\s*(.+?)\\s*[)）]\\s*$");
+
     static boolean sameOne(String a, String b) {
+        for (String side : new String[] {a, b}) {
+            Matcher m = ALSO.matcher(side.replaceAll("\\\\[()\\[\\]]", "").strip());
+            if (m.matches()) {
+                String other = side == a ? b : a;
+                return sameOne(m.group(1), other) || sameOne(m.group(2), other);
+            }
+        }
         String x = clean(a);
         String y = clean(b);
         Double vx = value(x);

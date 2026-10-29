@@ -26,11 +26,12 @@ public interface LlmClient {
     }
 
     /**
-     * @param schemaName 구조화 출력 이름(영문)
+     * @param schemaName 답 형식 이름(영문, 저장본 파일·로그용)
      * @param schema     답 JSON 스키마
+     * @param effort     생각 깊이(low·medium·high). 현재 모델은 생각을 끌 수 없어 용도별로 정한다
      */
     record Request(Purpose purpose, String model, String system, String user, String schemaName, JsonNode schema,
-                   int maxTokens, double temperature) {
+                   int maxTokens, String effort) {
     }
 
     /** @param cached 저장본에서 읽었으면 true(비용 0) */

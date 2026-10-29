@@ -65,7 +65,7 @@ public class CachedLlmClient implements LlmClient {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             String s = String.join("\u0000", r.purpose().name(), r.model(), r.system(), r.user(), r.schemaName(),
-                    r.schema().toString(), String.valueOf(r.temperature()), String.valueOf(r.maxTokens()));
+                    r.schema().toString(), r.effort(), String.valueOf(r.maxTokens()));
             return HexFormat.of().formatHex(md.digest(s.getBytes(StandardCharsets.UTF_8))).substring(0, 16);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);

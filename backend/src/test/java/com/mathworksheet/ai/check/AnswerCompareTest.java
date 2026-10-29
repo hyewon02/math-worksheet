@@ -43,4 +43,11 @@ class AnswerCompareTest {
         assertThat(same("(1) × (2) ○", "（1）×\n（2）◯")).isTrue();
         assertThat(same("ㄱ, ㄷ", "ㄱ, ㄹ")).isFalse();
     }
+
+    @Test
+    void 정답지가_다른_표기를_또는으로_함께_적었으면_어느_쪽과_같아도_된다() {
+        assertThat(same("(1) \\(\\angle \\mathrm{BOC}\\) (또는 \\(\\angle \\mathrm{COB}\\) ) (2) 5", "(1) ∠COB (2) 5")).isTrue();
+        assertThat(same("∠BOC (또는 ∠COB)", "∠BOC")).isTrue();
+        assertThat(same("∠BOC (또는 ∠COB)", "∠AOB")).isFalse();
+    }
 }

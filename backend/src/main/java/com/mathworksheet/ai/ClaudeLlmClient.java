@@ -19,7 +19,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /**
- * Claude Messages API 구현. 구조화 출력은 도구 하나를 강제로 부르게 해서 받는다(tool_choice = 그 도구).
+ * Claude Messages API 구현. 답은 JSON 스키마 응답 형식(output_config.format)으로 받는다.
+ * 현재 모델(Opus 5.5·Sonnet 5.5·Haiku 5.5)은 도구 강제 호출(tool_choice)과 temperature를 받지 않고 생각을 끌 수 없어,
+ * 생각 깊이는 output_config.effort로 정한다. API가 받지 않는 스키마 제약(minLength·minItems·maxItems)은 보낼 때만 빼고
+ * 받은 뒤 {@link JsonSchemaCheck}가 원래 스키마로 다시 검사한다.
  * 일시 오류(429, 5xx, 529 과부하)는 기다렸다가 다시 한다. 키는 헤더에만 넣고 로그·예외에 남기지 않는다.
  */
 public class ClaudeLlmClient implements LlmClient {
@@ -60,15 +63,28 @@ public class ClaudeLlmClient implements LlmClient {
         ObjectNode b = JSON.createObjectNode();
         b.put("model", r.model());
         b.put("max_tokens", r.maxTokens());
-        b.put("temperature", r.temperature());
         b.put("system", r.system());
         b.putArray("messages").addObject().put("role", "user").put("content", r.user());
-        ObjectNode tool = b.putArray("tools").addObject();
-        tool.put("name", r.schemaName());
-        tool.put("description", "답을 이 형식으로 돌려준다(" + r.purpose().label + ")");
-        tool.set("input_schema", r.schema());
-        b.putObject("tool_choice").put("type", "tool").put("name", r.schemaName());
+        ObjectNode config = b.putObject("output_config");
+        config.put("effort", r.effort());
+        config.putObject("format").put("type", "json_schema").set("schema", apiSchema(r.schema()));
         return b;
+    }
+
+    /** API가 받지 않는 제약을 뺀 사본(원래 스키마는 그대로 둔다) */
+    static JsonNode apiSchema(JsonNode schema) {
+        JsonNode copy = schema.deepCopy();
+        strip(copy);
+        return copy;
+    }
+
+    private static void strip(JsonNode n) {
+        if (n instanceof ObjectNode o) {
+            o.remove(java.util.List.of("minLength", "maxLength", "minItems", "maxItems", "minimum", "maximum"));
+            o.properties().forEach(e -> strip(e.getValue()));
+        } else if (n.isArray()) {
+            n.forEach(ClaudeLlmClient::strip);
+        }
     }
 
     @Override
@@ -119,17 +135,28 @@ public class ClaudeLlmClient implements LlmClient {
         } catch (IOException e) {
             throw new LlmException("LLM 답을 읽을 수 없습니다", e);
         }
-        if ("max_tokens".equals(root.path("stop_reason").asText())) {
+        String stop = root.path("stop_reason").asText();
+        if ("max_tokens".equals(stop)) {
             throw new LlmException("LLM 답이 길이 제한에서 잘렸습니다(" + r.purpose().label + ")");
         }
-        JsonNode output = null;
+        if ("refusal".equals(stop)) {
+            throw new LlmException("LLM이 답하지 않았습니다(안전 판단, " + r.purpose().label + ")");
+        }
+        // 생각 블록은 건너뛰고 마지막 글 블록이 JSON 답이다
+        String text = null;
         for (JsonNode c : root.path("content")) {
-            if ("tool_use".equals(c.path("type").asText()) && r.schemaName().equals(c.path("name").asText())) {
-                output = c.path("input");
+            if ("text".equals(c.path("type").asText())) {
+                text = c.path("text").asText();
             }
         }
-        if (output == null) {
+        if (text == null) {
             throw new LlmException("LLM이 정해진 형식으로 답하지 않았습니다(" + r.purpose().label + ")");
+        }
+        JsonNode output;
+        try {
+            output = JSON.readTree(text);
+        } catch (IOException e) {
+            throw new LlmException("LLM 답이 JSON이 아닙니다(" + r.purpose().label + ")", e);
         }
         JsonNode usage = root.path("usage");
         // 단가는 요청한 모델 이름으로 계산한다(답의 model에는 날짜가 붙을 수 있음)
@@ -139,7 +166,10 @@ public class ClaudeLlmClient implements LlmClient {
 
     private static String errorType(String body) {
         try {
-            return JSON.readTree(body).path("error").path("type").asText("알 수 없는 오류");
+            JsonNode e = JSON.readTree(body).path("error");
+            String msg = e.path("message").asText("");
+            // API가 돌려준 오류 문구(키·요청 본문은 들어 있지 않다)
+            return e.path("type").asText("알 수 없는 오류") + (msg.isEmpty() ? "" : ": " + (msg.length() > 200 ? msg.substring(0, 200) : msg));
         } catch (IOException e) {
             return "알 수 없는 오류";
         }
