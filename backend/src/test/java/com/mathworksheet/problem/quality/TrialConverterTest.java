@@ -23,7 +23,7 @@ class TrialConverterTest {
 
     TrialConverter converter() {
         var pandoc = PandocTestSupport.pandocOrSkip(dir);
-        var paths = new AppPaths(new AppProperties(dir, null, null, "학원", null, null));
+        var paths = new AppPaths(new AppProperties(dir, null, null, "학원", null, null, null));
         return new TrialConverter(pandoc, paths, LuaFilters.in(PandocTestSupport.worksheetDir().resolve("filters")));
     }
 

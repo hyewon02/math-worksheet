@@ -39,6 +39,7 @@ import com.mathworksheet.book.service.BookImportService;
 import com.mathworksheet.book.service.BookImportService.RegisterCommand;
 import com.mathworksheet.book.service.BookImportService.Upload;
 import com.mathworksheet.pdf.TestPdfs;
+import com.mathworksheet.ai.LlmClient;
 import com.mathworksheet.pdf.convert.PdfConverter;
 import com.mathworksheet.problem.domain.Problem;
 import com.mathworksheet.problem.repository.ProblemRepository;
@@ -81,6 +82,24 @@ class BookImportFlowTest {
         @Primary
         FakeConverter fakeConverter() {
             return new FakeConverter();
+        }
+
+        /** 가짜 LLM: 용도마다 정해 둔 답(진짜 API 호출 없음) */
+        @Bean
+        @Primary
+        LlmClient fakeLlm() {
+            return r -> {
+                String json = switch (r.purpose()) {
+                    case UNIT_TYPES -> "{\"types\":[{\"subUnit\":\"다각형\",\"name\":\"다각형의 대각선\",\"description\":\"대각선 개수\"}]}";
+                    case CLASSIFY -> "{\"subUnit\":\"다각형\",\"type\":\"다각형의 대각선\",\"newType\":false,\"difficulty\":\"중\",\"simple\":false,\"reason\":\"-\"}";
+                    default -> throw new IllegalStateException("이 테스트에서 부르지 않는 용도: " + r.purpose());
+                };
+                try {
+                    return new LlmClient.Response(new com.fasterxml.jackson.databind.ObjectMapper().readTree(json), r.model(), 10, 10, 1, false);
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            };
         }
     }
 
@@ -191,6 +210,11 @@ class BookImportFlowTest {
             assertThat(p.getSectionId()).isNotNull();
             assertThat(p.getUnitId()).isNotNull();
             assertThat(p.qualityReasonList()).contains("정답지에서 답을 못 찾음");
+            // AI 분류: 표준 소단원·유형, 책 표시가 없어 난이도는 AI
+            assertThat(p.getStandardUnitId()).isNotNull();
+            assertThat(p.getTypeId()).isNotNull();
+            assertThat(p.getDifficulty()).isEqualTo("중");
+            assertThat(p.getDifficultySource()).isEqualTo("AI");
         });
 
         // 다시 분석해도 문제가 두 배가 되지 않는다

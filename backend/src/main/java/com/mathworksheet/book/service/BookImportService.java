@@ -96,11 +96,13 @@ public class BookImportService {
     private final AppProperties properties;
     private final BookPages bookPages;
     private final BookAnalyzer analyzer;
+    private final BookAiStep aiStep;
 
     public BookImportService(BookRepository books, BookFileRepository files, BookPageRepository pages, UnitRepository units,
                              UnitRangeRepository ranges, SectionRepository sections, PdfConversionRepository conversions,
                              PublisherRepository publishers, BookImportRepository imports, PdfConverter converter,
-                             AppPaths paths, AppProperties properties, BookPages bookPages, BookAnalyzer analyzer) {
+                             AppPaths paths, AppProperties properties, BookPages bookPages, BookAnalyzer analyzer,
+                             BookAiStep aiStep) {
         this.books = books;
         this.files = files;
         this.pages = pages;
@@ -115,6 +117,7 @@ public class BookImportService {
         this.properties = properties;
         this.bookPages = bookPages;
         this.analyzer = analyzer;
+        this.aiStep = aiStep;
     }
 
     // ---------- 올리기 ----------
@@ -385,13 +388,17 @@ public class BookImportService {
         return new PdfProblemSplitter(rules).split(inputs);
     }
 
-    /** 분석: 문제 나누기·정답 짝짓기·그림·문제 저장(AI 처리는 3-2c) → 유형 확인 대기 */
+    /** 분석: 문제 나누기·정답 짝짓기·그림·문제 저장 → AI 처리(분류·요약·정답 인용·원본 독립 풀이) → 유형 확인 대기 */
     void analyze(BookImport job) {
         Book book = books.findById(job.getBookId()).orElseThrow();
         job.setDetail("문제를 나누는 중");
         List<BookAnalyzer.Analyzed> analyzed = analyzer.analyze(book, rules(book));
+        job.setDetail("AI가 분류·요약하는 중");
+        BookAiStep.Outcome ai = aiStep.process(book, analyzed);
         long check = analyzed.stream().filter(a -> !a.problem().qualityReasonList().isEmpty()).count();
-        move(job, ImportState.TYPE_CHECK, "문제 " + analyzed.size() + "개(확인 필요 " + check + "개). 대표 유형을 확인해 주세요.", 100);
+        String aiNote = !ai.ran() ? " AI 키가 없어 분류·요약을 하지 않았습니다."
+                : ai.stoppedBy() != null ? " AI 비용 상한에서 멈췄습니다." : String.format(" AI 비용 $%.2f.", ai.dollars());
+        move(job, ImportState.TYPE_CHECK, "문제 " + analyzed.size() + "개(확인 필요 " + check + "개)." + aiNote + " 대표 유형을 확인해 주세요.", 100);
     }
 
     SectionRules rules(Book book) {

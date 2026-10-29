@@ -9,7 +9,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * 앱 설정. 런타임 데이터는 설치 폴더가 아닌 %APPDATA%\MathWorksheet 아래에 둔다(10장).
  */
 @ConfigurationProperties(prefix = "app")
-public record AppProperties(Path dataDir, Mathpix mathpix, Pandoc pandoc, String academyName, Ocr ocr, Pdf pdf) {
+public record AppProperties(Path dataDir, Mathpix mathpix, Pandoc pandoc, String academyName, Ocr ocr, Pdf pdf, Llm llm) {
 
     public AppProperties {
         if (ocr == null) {
@@ -17,6 +17,9 @@ public record AppProperties(Path dataDir, Mathpix mathpix, Pandoc pandoc, String
         }
         if (pdf == null) {
             pdf = new Pdf(null, null, 0);
+        }
+        if (llm == null) {
+            llm = new Llm(null, 0, 0);
         }
     }
 
@@ -45,6 +48,21 @@ public record AppProperties(Path dataDir, Mathpix mathpix, Pandoc pandoc, String
 
         public Ocr {
             engine = engine == null || engine.isBlank() ? "mathpix" : engine;
+        }
+    }
+
+    /**
+     * LLM(설계서 4장). 키는 {@code LlmCredentialsProvider}로만 읽는다(설정 화면 > application-local.yml > 환경 변수).
+     *
+     * @param apiKey          개발자 키(application-local.yml의 app.llm.api-key). 코드·로그에 남기지 않는다
+     * @param maxDollarsPerBook 책 한 권 등록의 AI 비용 상한(0이면 2달러)
+     * @param maxCallsPerBook   책 한 권 등록의 AI 호출 수 상한(0이면 3000)
+     */
+    public record Llm(String apiKey, double maxDollarsPerBook, int maxCallsPerBook) {
+
+        public Llm {
+            maxDollarsPerBook = maxDollarsPerBook <= 0 ? 2.0 : maxDollarsPerBook;
+            maxCallsPerBook = maxCallsPerBook <= 0 ? 3000 : maxCallsPerBook;
         }
     }
 

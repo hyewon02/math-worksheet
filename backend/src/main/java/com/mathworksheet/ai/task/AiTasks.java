@@ -136,6 +136,11 @@ public final class AiTasks {
     }
 
     public Summary summarize(ProblemInput p) {
+        return summarize(p, 1);
+    }
+
+    /** @param attempt 2 이상이면 앞 요약에 원문·정답지 이야기가 섞여 다시 만드는 것(다른 요청이라 저장본을 쓰지 않음) */
+    public Summary summarize(ProblemInput p, int attempt) {
         ObjectNode schema = schema("""
                 {"type":"object","additionalProperties":false,"required":["summary","rubric"],"properties":{
                   "summary":{"type":"string","minLength":5},"rubric":{"type":"string"}}}""");
@@ -152,6 +157,9 @@ public final class AiTasks {
                    학생이 읽는 해설이므로 원문·정답지에 대한 말("정답지에는 답만 있다" 등)은 쓰지 않는다.
                 2. rubric: 서술형이고 정답지 채점 기준이 없을 때만 단계별 채점 기준을 "단계 - 비율%" 줄로 쓴다(합 100%).
                    그 밖에는 빈 문자열.""");
+        if (attempt > 1) {
+            u.append("\n\n(다시 쓰기) 앞 요약에 원문·정답지에 대한 말이 섞였다. 풀이 내용과 최종 답만 쓴다.");
+        }
         Response r = call(new Request(Purpose.SUMMARY, HAIKU, SYSTEM, u.toString(), "summary", schema, 8000, "low"));
         return new Summary(r.output().path("summary").asText(), r.output().path("rubric").asText(), r);
     }
