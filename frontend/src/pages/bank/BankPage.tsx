@@ -167,6 +167,11 @@ export default function BankPage() {
   )
 }
 
+/** 정답지에서 수식 표시(\( \)) 없이 뽑힌 수식 답(360^{\circ})은 화면에서만 수식으로 그린다. 저장 글자는 그대로 */
+export function answerForDisplay(answer: string): string {
+  return answer.includes('\\(') || !/[\\^_{}]/.test(answer) ? answer : `\\(${answer}\\)`
+}
+
 function ProblemCard(p: {
   problem: ProblemView
   added: boolean
@@ -223,7 +228,7 @@ function ProblemCard(p: {
           <span>
             정답:{' '}
             {pr.answer ? (
-              <span className="rendered inline" dangerouslySetInnerHTML={render(pr.answer)} />
+              <span className="rendered inline" dangerouslySetInnerHTML={render(answerForDisplay(pr.answer))} />
             ) : (
               <span className="warning-inline">미입력</span>
             )}

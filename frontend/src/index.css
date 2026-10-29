@@ -73,6 +73,8 @@ label.check { display: flex; margin: 4px 0; }
 .tab.active { background: #fff; border-bottom-color: #fff; font-weight: 600; }
 table.list { border-collapse: collapse; width: 100%; font-size: 14px; }
 table.list th, table.list td { border-bottom: 1px solid #d8dee4; padding: 6px 8px; text-align: left; }
+table.list th { white-space: nowrap; }
+.rendered.inline p { display: inline; margin: 0; }
 .progress { height: 10px; background: #eaeef2; border-radius: 5px; overflow: hidden; }
 .progress-bar { height: 100%; background: #1f883d; transition: width 0.3s; }
 .dialog-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); display: flex; align-items: center; justify-content: center; z-index: 50; }

@@ -60,6 +60,9 @@ class SampleBookImportTest {
     @Autowired
     ProblemRepository problems;
 
+    @Autowired
+    com.mathworksheet.book.repository.PdfConversionRepository conversions;
+
     @Test
     void 비상_교과서_한_단원을_저장본으로_등록하면_문제와_정답이_들어간다() {
         assumeTrue(Files.exists(PROBLEMS) && Files.exists(ANSWERS) && Files.isDirectory(Path.of("../output/pdf-eval/cache")),
@@ -99,5 +102,16 @@ class SampleBookImportTest {
         assertThat(saved.size()).isBetween(80, 90);
         assertThat(withAnswer).isGreaterThanOrEqualTo(50);
         assertThat(figures).isGreaterThan(50);
+
+        // 본문 불변(절대 원칙 1): 저장한 본문(그림 표시 제외)이 그 파일 변환 원문 줄을 이은 것의 연속된 일부
+        StringBuilder source = new StringBuilder();
+        Long problemFile = ranges.findByUnitIdOrderByIdAsc(unit.getId()).getFirst().getBookFileId();
+        conversions.findByBookFileIdOrderByFilePageAsc(problemFile)
+                .forEach(c -> com.mathworksheet.pdf.layout.MathpixPage.parse(c.getLinesJson()).lines()
+                        .forEach(l -> source.append(l.text().replaceAll("\\s+", ""))));
+        List<String> changed = saved.stream().flatMap(p -> java.util.Arrays.stream(p.getBodyMarkdown().split("\n")))
+                .map(line -> line.replaceAll("\\[그림:[^\\]]+]", "").replaceAll("\\s+", ""))
+                .filter(line -> !line.isEmpty() && !source.toString().contains(line)).toList();
+        assertThat(changed).as("원문과 다른 본문 줄").isEmpty();
     }
 }

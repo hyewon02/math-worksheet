@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, ApiError } from '../../api/client'
+import { renderMarkdown } from '../../preview/render'
 import { FILE_KIND_LABEL, STATE_LABEL, groupTypes, isWorking, rangeText, splitSections } from './books'
 import type { BookDetail, FileView, RangeView, StandardUnitView, TypeView, UnitView } from './books'
 
@@ -96,6 +97,13 @@ export default function BookPage() {
 }
 
 type Act = (fn: () => Promise<BookDetail>) => Promise<void>
+
+/** 문제 첫머리 미리보기: 수식은 그려서 보여 준다(원문 글자를 선생님에게 보이지 않게). 그림 자리는 "(그림)" */
+function Preview(p: { text: string | null }) {
+  if (!p.text) return null
+  const html = renderMarkdown(p.text.replace(/\[그림:[^\]]+\]/g, '(그림)'))
+  return <span className="rendered inline" dangerouslySetInnerHTML={{ __html: html }} />
+}
 
 // ---------- 단원 표 ----------
 
@@ -257,7 +265,9 @@ function SectionStep(p: { detail: BookDetail; act: Act }) {
       </td>
       <td>{s.name}</td>
       <td>{s.problemCount > 0 ? `${s.problemCount}문제` : ''}</td>
-      <td className="help">{s.example}</td>
+      <td className="help">
+        <Preview text={s.example} />
+      </td>
     </tr>
   )
   return (
@@ -325,8 +335,8 @@ function TypeStep(p: { detail: BookDetail; act: Act }) {
                       대표
                     </label>
                   </td>
-                  <td className="grow">
-                    <input value={edits[t.id]?.name ?? t.name} onChange={(e) => edit(t, { name: e.target.value })} style={{ width: '100%' }} />
+                  <td style={{ width: '40%' }}>
+                    <input value={edits[t.id]?.name ?? t.name} onChange={(e) => edit(t, { name: e.target.value })} style={{ width: '100%', boxSizing: 'border-box' }} />
                   </td>
                   <td>{t.problems}문제</td>
                   <td className="help">{t.description}</td>
@@ -363,7 +373,9 @@ function CheckList(p: { detail: BookDetail }) {
                 {c.page != null ? `${c.page}쪽 ` : ''}
                 {c.number}
               </td>
-              <td className="help">{c.preview}</td>
+              <td className="help">
+                <Preview text={c.preview} />
+              </td>
               <td className="warning-inline">{c.reasons.join(' · ')}</td>
             </tr>
           ))}

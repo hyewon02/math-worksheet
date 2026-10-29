@@ -60,9 +60,11 @@ public class BookAiStep {
     private final UnitRepository units;
     private final AppPaths paths;
     private final AppProperties properties;
+    private final ImportProgress progress;
 
     public BookAiStep(LlmClient llm, LlmCredentialsProvider credentials, StandardUnitRepository standardUnits,
-                      SolvingTypeRepository types, UnitRepository units, AppPaths paths, AppProperties properties) {
+                      SolvingTypeRepository types, UnitRepository units, AppPaths paths, AppProperties properties,
+                      ImportProgress progress) {
         this.llm = llm;
         this.credentials = credentials;
         this.standardUnits = standardUnits;
@@ -70,6 +72,7 @@ public class BookAiStep {
         this.units = units;
         this.paths = paths;
         this.properties = properties;
+        this.progress = progress;
     }
 
     /** AI를 쓸 수 있는가(키가 있음). 테스트의 가짜 LLM은 항상 쓸 수 있다 */
@@ -96,6 +99,7 @@ public class BookAiStep {
                 }
             }
             for (BookAnalyzer.Analyzed a : analyzed) {
+                progress.update(book.getId(), "AI가 분류·요약하는 중 " + (done + 1) + "/" + analyzed.size(), done, analyzed.size());
                 List<StandardUnit> mids = midsByUnit.getOrDefault(a.problem().getUnitId(), List.of());
                 processOne(ai, a, mids, typesByMid);
                 done++;

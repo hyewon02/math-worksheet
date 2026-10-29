@@ -80,11 +80,13 @@ public class BookQueryService {
     private final ProblemRepository problems;
     private final BookImportService importService;
     private final com.mathworksheet.book.repository.BookPageRepository pages;
+    private final ImportProgress progress;
 
     public BookQueryService(BookRepository books, BookFileRepository files, UnitRepository units, UnitRangeRepository ranges,
                             SectionRepository sections, SolvingTypeRepository types, StandardUnitRepository standardUnits,
                             PublisherRepository publishers, BookImportRepository imports, ProblemRepository problems,
-                            BookImportService importService, com.mathworksheet.book.repository.BookPageRepository pages) {
+                            BookImportService importService, com.mathworksheet.book.repository.BookPageRepository pages,
+                            ImportProgress progress) {
         this.books = books;
         this.files = files;
         this.units = units;
@@ -97,6 +99,7 @@ public class BookQueryService {
         this.problems = problems;
         this.importService = importService;
         this.pages = pages;
+        this.progress = progress;
     }
 
     public List<BookRow> list() {
@@ -153,8 +156,12 @@ public class BookQueryService {
         BookImport job = imports.findByBookId(b.getId()).orElse(null);
         List<Problem> list = problems.findByBookIdAndOriginProblemIdIsNull(b.getId());
         String publisher = publishers.findById(b.getPublisherId()).map(p -> p.getName()).orElse("");
+        // 분석 중이면 메모리의 진행 상황(한 트랜잭션이라 DB에는 끝날 때 보임)
+        var now = progress.get(b.getId());
+        String detail = now.map(ImportProgress.Now::detail).orElse(job == null ? null : job.getDetail());
+        int percent = now.map(ImportProgress.Now::percent).orElse(job == null ? 0 : job.getProgress());
         return new BookRow(b.getId(), b.getTitle(), b.getKind().name(), publisher, b.getGrade(), b.getSemester(), b.getTextLayer().name(),
-                job == null ? null : job.getState().name(), job == null ? null : job.getDetail(), job == null ? 0 : job.getProgress(),
+                job == null ? null : job.getState().name(), detail, percent,
                 list.size(), (int) list.stream().filter(p -> p.getQualityStatus() == QualityStatus.CHECK).count(), b.getCreatedAt());
     }
 
@@ -165,8 +172,7 @@ public class BookQueryService {
     }
 
     private static String preview(String body) {
-        String one = body.replaceAll("\\s+", " ").strip();
-        return one.length() > 80 ? one.substring(0, 80) + "…" : one;
+        return Previews.cut(body, 80);
     }
 
     /** 테스트·화면용: 책 파일 */

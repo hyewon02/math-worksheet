@@ -121,6 +121,14 @@ class ProblemApiTest {
     }
 
     @Test
+    void 모두_고르는_객관식은_동그라미_번호를_여럿_받는다() throws Exception {
+        com.mathworksheet.problem.domain.Problem p = new com.mathworksheet.problem.domain.Problem(
+                com.mathworksheet.problem.domain.ProblemType.CHOICE, "옳은 것을 모두 고르시오.", "교재", "중1", 1, "1");
+        p.enterAnswer("①, ④");
+        org.assertj.core.api.Assertions.assertThat(p.getAnswer()).isEqualTo("①, ④");
+    }
+
+    @Test
     void 객관식_정답은_동그라미_번호만_받는다() throws Exception {
         Long id = ids.get(0);
         long version = problems.findById(id).orElseThrow().getVersion();

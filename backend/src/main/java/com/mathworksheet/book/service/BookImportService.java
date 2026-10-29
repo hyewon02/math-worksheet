@@ -99,6 +99,7 @@ public class BookImportService {
     private final BookPages bookPages;
     private final BookAnalyzer analyzer;
     private final BookAiStep aiStep;
+    private final ImportProgress progress;
     private final com.mathworksheet.problem.repository.ProblemRepository problems;
     private final com.mathworksheet.book.repository.SolvingTypeRepository types;
 
@@ -107,7 +108,7 @@ public class BookImportService {
                              PublisherRepository publishers, BookImportRepository imports, PdfConverter converter,
                              AppPaths paths, AppProperties properties, BookPages bookPages, BookAnalyzer analyzer,
                              BookAiStep aiStep, com.mathworksheet.problem.repository.ProblemRepository problems,
-                             com.mathworksheet.book.repository.SolvingTypeRepository types) {
+                             com.mathworksheet.book.repository.SolvingTypeRepository types, ImportProgress progress) {
         this.books = books;
         this.files = files;
         this.pages = pages;
@@ -123,6 +124,7 @@ public class BookImportService {
         this.bookPages = bookPages;
         this.analyzer = analyzer;
         this.aiStep = aiStep;
+        this.progress = progress;
         this.problems = problems;
         this.types = types;
     }
@@ -489,8 +491,7 @@ public class BookImportService {
                 });
                 row.setProblemCount(row.getProblemCount() + 1);
                 if (row.getExample() == null) {
-                    String one = p.body().replaceAll("\\s+", " ").strip();
-                    row.setExample(one.length() > 120 ? one.substring(0, 120) + "…" : one);
+                    row.setExample(Previews.cut(p.body(), 120));
                 }
             }
         }
@@ -512,9 +513,15 @@ public class BookImportService {
     void analyze(BookImport job) {
         Book book = books.findById(job.getBookId()).orElseThrow();
         job.setDetail("문제를 나누는 중");
+        progress.update(book.getId(), "문제를 나누고 그림을 저장하는 중", 0, 1);
         List<BookAnalyzer.Analyzed> analyzed = analyzer.analyze(book, rules(book));
         job.setDetail("AI가 분류·요약하는 중");
-        BookAiStep.Outcome ai = aiStep.process(book, analyzed);
+        BookAiStep.Outcome ai;
+        try {
+            ai = aiStep.process(book, analyzed);
+        } finally {
+            progress.clear(book.getId());
+        }
         long check = analyzed.stream().filter(a -> !a.problem().qualityReasonList().isEmpty()).count();
         String aiNote = !ai.ran() ? " AI 키가 없어 분류·요약을 하지 않았습니다."
                 : ai.stoppedBy() != null ? " AI 비용 상한에서 멈췄습니다." : String.format(" AI 비용 $%.2f.", ai.dollars());

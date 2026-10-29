@@ -39,7 +39,8 @@ import jakarta.persistence.Version;
 @Table(name = "problem")
 public class Problem {
 
-    private static final Pattern CHOICE_ANSWER = Pattern.compile("[①②③④⑤]");
+    /** 객관식 정답: ① 하나, 또는 "모두 고르시오" 문제의 "①, ④" */
+    private static final Pattern CHOICE_ANSWER = Pattern.compile("[①②③④⑤](\\s*,\\s*[①②③④⑤])*");
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
