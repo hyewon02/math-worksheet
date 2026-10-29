@@ -177,6 +177,11 @@ public final class AiTasks {
         if (!balanced(q)) {
             return new Quote(null, false, "수식 괄호가 맞지 않는 조각", r);
         }
+        // 문장·계산식째 인용했으면 1단계 최종 답 규칙으로 값만 다시 뽑는다(결과도 원문의 연속된 일부)
+        String value = com.mathworksheet.pdf.answer.FinalAnswer.extract(q).answer();
+        if (value != null && !value.equals(q) && p.explanation().contains(value.replaceAll("^\\\\\\(|\\\\\\)$", ""))) {
+            return new Quote(value, true, "원문 인용 확인, 규칙으로 값만", r);
+        }
         return new Quote(q, true, "원문 인용 확인", r);
     }
 
@@ -317,7 +322,9 @@ public final class AiTasks {
         }
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < answers.size(); i++) {
-            sb.append(i == 0 ? "" : " ").append('(').append(i + 1).append(") ").append(answers.get(i));
+            // 답 칸에 이미 "(1)"을 붙여 썼으면 한 번만
+            String a = answers.get(i).strip().replaceFirst("^[(（]\\s*" + (i + 1) + "\\s*[)）]\\s*", "");
+            sb.append(i == 0 ? "" : " ").append('(').append(i + 1).append(") ").append(a);
         }
         return sb.toString();
     }

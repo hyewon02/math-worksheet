@@ -45,6 +45,12 @@ class AnswerCompareTest {
     }
 
     @Test
+    void 계산식째_적힌_답과_이름_붙은_답은_값으로_비교한다() {
+        assertThat(same("(1) \\(\\frac{12 \\times(12-3)}{2}=54\\) (개) (2) 30°", "(1) 54개 (2) 30°")).isTrue();
+        assertThat(same("원주: \\(8 \\pi \\mathrm{~cm}\\), 원의 넓이: \\(16 \\pi \\mathrm{~cm}^{2}\\)", "원주: 8π cm, 넓이: 16π cm²")).isTrue();
+    }
+
+    @Test
     void 정답지가_다른_표기를_또는으로_함께_적었으면_어느_쪽과_같아도_된다() {
         assertThat(same("(1) \\(\\angle \\mathrm{BOC}\\) (또는 \\(\\angle \\mathrm{COB}\\) ) (2) 5", "(1) ∠COB (2) 5")).isTrue();
         assertThat(same("∠BOC (또는 ∠COB)", "∠BOC")).isTrue();

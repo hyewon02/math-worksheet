@@ -146,10 +146,13 @@ public final class AnswerCompare {
         int eq = t.lastIndexOf('=');
         if (eq > 0) {
             String lhs = t.substring(0, eq).strip();
-            if (lhs.matches("[∠△]?\\s*[A-Za-z가-힣()\\s]{1,12}")) {
+            // 왼쪽이 계산식이어도("12×9/2=54") 오른쪽 값으로 비교한다
+            if (lhs.matches("[∠△]?\\s*[A-Za-z가-힣()\\s]{1,12}") || value(lhs.replace("°", "")) != null) {
                 t = t.substring(eq + 1).strip();
             }
         }
+        // "원주: 8π cm"처럼 앞에 붙은 이름은 뗀다
+        t = t.replaceFirst("^[가-힣][가-힣\\s]{0,10}:\\s*", "");
         // 끝의 단위(여러 번)
         String prev;
         do {

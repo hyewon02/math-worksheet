@@ -296,10 +296,23 @@ public final class AiEval {
         return AnswerCompare.compare(v.joinedAnswer(), s.joinedAnswer());
     }
 
+    /** 객관식 원본: 정답지 보기 번호(①, ② 여럿일 수 있음)와 풀이가 고른 번호를 비교한다 */
     static AnswerCompare.Verdict choiceVerdict(String expected, Solved s) {
-        int want = expected == null || expected.isBlank() ? -1 : "①②③④⑤".indexOf(expected.strip().charAt(0)) + 1;
-        return want == s.choiceAnswer() ? new AnswerCompare.Verdict(true, "같음")
-                : new AnswerCompare.Verdict(false, "보기 번호가 다름(" + expected + " / " + s.choiceAnswer() + ")");
+        java.util.Set<Integer> want = choiceNumbers(expected == null ? "" : expected);
+        java.util.Set<Integer> got = s.choiceAnswer() > 0 && want.size() <= 1 ? java.util.Set.of(s.choiceAnswer())
+                : choiceNumbers(s.joinedAnswer());
+        return !want.isEmpty() && want.equals(got) ? new AnswerCompare.Verdict(true, "같음")
+                : new AnswerCompare.Verdict(false, "보기 번호가 다름(" + expected + " / " + (got.isEmpty() ? s.choiceAnswer() : got) + ")");
+    }
+
+    /** "①, ②", "(1), (2)", "④"에서 보기 번호들 */
+    static java.util.Set<Integer> choiceNumbers(String s) {
+        java.util.Set<Integer> out = new java.util.TreeSet<>();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("([①-⑤])|[(（]\\s*([1-5])\\s*[)）]").matcher(s);
+        while (m.find()) {
+            out.add(m.group(1) != null ? m.group(1).charAt(0) - '①' + 1 : Integer.parseInt(m.group(2)));
+        }
+        return out;
     }
 
     private static Map<String, Object> variantData(Variant r, EvalProblem p) {

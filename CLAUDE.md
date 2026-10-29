@@ -69,12 +69,13 @@ bash .claude/skills/build-test/scripts/run_tests.sh
 3. 산출물 자기 검증(미리보기, 리포트) 후 완료 기준 충족 여부를 보고하고 사용자 확인을 받는다.
 4. 개발 일지 `docs/devlog/YYYY-MM-DD-주제.md`를 쓰고 `docs/devlog/README.md` 목록에 추가한다. 백엔드 포트폴리오·면접 참고용이므로 결정 이유, 고려한 대안, 겪은 문제(증상→원인→해결), 예상 면접 질문을 남긴다. 양식은 `docs/devlog/README.md`.
 
-현재 단계: **v2 로드맵 1단계(PDF 변환·분리 검증) 완료(10-27 사용자 확인), 다음은 2단계 AI 품질 검증**. 0단계 정리는 10-27 완료(태그 `v1-photo`에 사진 방식 보관). 1단계는 `com.mathworksheet.pdf`(inspect·convert·layout·split·answer·figure) + `./gradlew pdfTool` CLI로, DB·화면 없이 교과서 3곳 4파일을 쟀다(분리 97.3%, 정답지 답 찾음 100%, 최종 답 규칙 추출 73.7%, 본문 원문 대조 불일치 0, Mathpix 누적 148쪽, 리포트 `output/pdf-eval/20261027-225307/summary.md`). 라벨(`samples/labels-pdf/`)은 사람 확인 안 함. Mathpix 실제 단가는 PDF 쪽당 $0.005(10-27 확인). 문제집 샘플은 없이 진행한다(교과서와 같은 규칙). v2 데이터 모델(Flyway V5)은 3단계 시작 때 만들고 그때 v1 흔적(DB 테이블, Problem의 검수 상태·태그·휴지통, Mathpix v3/text·`OcrCli`·`ProblemSplitter`, 휴지통 화면)을 정리한다. 문제은행 화면의 원본 보기·본문 고치기·복제해서 변형 버튼은 4단계 문제 고치기 팝업과 함께 되살린다. 다음은 2단계 AI 품질 검증.
+현재 단계: **v2 로드맵 2단계(AI 품질 검증) 측정 완료(10-29), 선생님 유형 확인표·변형 10개 확인 대기**. 2단계는 `com.mathworksheet.ai`(LlmClient·Claude 구현·키 제공자·AiTasks·AnswerCompare) + `./gradlew aiTool` CLI, 리포트 `output/ai-eval/20261029-full/summary.md`(누적 LLM 비용 약 $1.9). 1단계는 10-27 완료(사용자 확인). 0단계 정리는 10-27 완료(태그 `v1-photo`에 사진 방식 보관). 1단계는 `com.mathworksheet.pdf`(inspect·convert·layout·split·answer·figure) + `./gradlew pdfTool` CLI로, DB·화면 없이 교과서 3곳 4파일을 쟀다(분리 97.3%, 정답지 답 찾음 100%, 최종 답 규칙 추출 73.7%, 본문 원문 대조 불일치 0, Mathpix 누적 148쪽, 리포트 `output/pdf-eval/20261027-225307/summary.md`). 라벨(`samples/labels-pdf/`)은 사람 확인 안 함. Mathpix 실제 단가는 PDF 쪽당 $0.005(10-27 확인). 문제집 샘플은 없이 진행한다(교과서와 같은 규칙). v2 데이터 모델(Flyway V5)은 3단계 시작 때 만들고 그때 v1 흔적(DB 테이블, Problem의 검수 상태·태그·휴지통, Mathpix v3/text·`OcrCli`·`ProblemSplitter`, 휴지통 화면)을 정리한다. 문제은행 화면의 원본 보기·본문 고치기·복제해서 변형 버튼은 4단계 문제 고치기 팝업과 함께 되살린다. 다음은 선생님 확인 후 3단계 책 등록 흐름.
 
 - 화면 테스트: `cd frontend && npm test`(Vitest). build-test가 함께 돌린다. 화면 캡처는 Chrome 헤드리스(Edge 헤드리스는 빈 화면이 나옴).
 - 샘플 데이터로 실행: `./gradlew bootRun --args='--spring.profiles.active=dev'`(문제은행이 비어 있으면 `worksheet/samples/sample-01.problems.json` 12문제를 넣는다)
 - Mathpix 측정: 호출 전 쪽 수와 예상 비용을 사용자에게 확인받는다. 실행마다 쪽 수 상한을 두고, "파일 해시 + 쪽" 캐시(`output/pdf-eval/cache/`)로 같은 쪽을 다시 변환하지 않는다. Mathpix·LLM을 부르는 테스트는 가짜 서버만 쓴다.
 - PDF 측정 스킬: `pdf-inspect`·`mathpix-pdf`·`pdf-split-eval`·`answer-eval`·`figure-render`(모두 `./gradlew pdfTool` 호출). 개발용 일괄 실행은 `output/pdf-eval/tools/full_run.sh <출력> [split|answers|figures|all]`(저장된 변환만 재생). 결과는 `output/pdf-eval/{실행ID}/summary.md`.
+- AI 측정: 호출 전 호출 수와 예상 비용을 사용자에게 확인받는다. `ai-eval` 스킬(`--limit`으로 시험 실행, `--replay`는 저장본만), 저장본 `output/ai-eval/cache/`, 실행마다 호출 수·달러 상한.
 - 원고 조립 회귀: `ManuscriptGoldenTest`가 DB → 원고 결과를 `sample-01.md`와 글자 단위로 비교한다. 기대값(원고)을 고치지 말고 조립 코드를 고친다.
 
 ## 7. 스킬·서브에이전트 호출 규칙
@@ -84,7 +85,7 @@ bash .claude/skills/build-test/scripts/run_tests.sh
 | 코드 변경 후 항상 | build-test |
 | 본문 저장·조립·변환 경로 코드 변경 | text-integrity |
 | PDF 구조·변환·분리·정답 매칭·그림 품질 측정, 분리·매칭 규칙이나 출판사 설정 변경 | pdf-evaluator 서브에이전트(pdf-inspect, mathpix-pdf, pdf-split-eval, answer-eval, figure-render) |
-| AI 분류·요약·변형 품질 측정, 모델·프롬프트 변경 | ai-evaluator 서브에이전트(2단계에서 만듦) |
+| AI 분류·요약·변형 품질 측정, 모델·프롬프트 변경 | ai-evaluator 서브에이전트(ai-eval) |
 | 형식 파일·Lua 필터·원고 조립·답지(해설·채점 기준·난이도 표)·그림 배치·그림 틀 | docx-builder 서브에이전트(docx-build, roundtrip-verify, template-lint, docx-preview) |
 
 - v1 사진용 스킬 `mathpix-ocr`·`split-eval`은 3단계 v1 정리 때 지운다(지금은 쓰지 않음).
