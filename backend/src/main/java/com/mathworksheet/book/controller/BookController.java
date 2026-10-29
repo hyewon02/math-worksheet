@@ -115,7 +115,8 @@ public class BookController {
     }
 
     private static Integer at(List<Integer> list, int i) {
-        return list == null || i >= list.size() ? null : list.get(i);
+        Integer v = list == null || i >= list.size() ? null : list.get(i);
+        return v == null || v <= 0 ? null : v;
     }
 
     @PutMapping("/books/{id}/units/{unitId}")
