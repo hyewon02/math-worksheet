@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -33,6 +34,7 @@ import com.mathworksheet.book.domain.PdfConversion;
 import com.mathworksheet.book.domain.Publisher;
 import com.mathworksheet.book.domain.RangeKind;
 import com.mathworksheet.book.domain.Section;
+import com.mathworksheet.book.domain.SolvingType;
 import com.mathworksheet.book.domain.SectionKind;
 import com.mathworksheet.book.domain.TextLayer;
 import com.mathworksheet.book.domain.Unit;
@@ -97,12 +99,15 @@ public class BookImportService {
     private final BookPages bookPages;
     private final BookAnalyzer analyzer;
     private final BookAiStep aiStep;
+    private final com.mathworksheet.problem.repository.ProblemRepository problems;
+    private final com.mathworksheet.book.repository.SolvingTypeRepository types;
 
     public BookImportService(BookRepository books, BookFileRepository files, BookPageRepository pages, UnitRepository units,
                              UnitRangeRepository ranges, SectionRepository sections, PdfConversionRepository conversions,
                              PublisherRepository publishers, BookImportRepository imports, PdfConverter converter,
                              AppPaths paths, AppProperties properties, BookPages bookPages, BookAnalyzer analyzer,
-                             BookAiStep aiStep) {
+                             BookAiStep aiStep, com.mathworksheet.problem.repository.ProblemRepository problems,
+                             com.mathworksheet.book.repository.SolvingTypeRepository types) {
         this.books = books;
         this.files = files;
         this.pages = pages;
@@ -118,6 +123,8 @@ public class BookImportService {
         this.bookPages = bookPages;
         this.analyzer = analyzer;
         this.aiStep = aiStep;
+        this.problems = problems;
+        this.types = types;
     }
 
     // ---------- 올리기 ----------
@@ -262,6 +269,119 @@ public class BookImportService {
         publisher.setSettings(settings.toString());
         publisher.setConfirmedAt(java.time.LocalDateTime.now());
         move(job, ImportState.ANALYZE, "분석을 기다리는 중", 0);
+    }
+
+    // ---------- 단원 표 고치기(단원 확인 대기에서만) ----------
+
+    public record RangeEdit(Long bookFileId, RangeKind kind, int fromPage, int toPage) {
+    }
+
+    /** 단원 하나를 고친다: 이름, 쪽 범위(전부 바꿈), 표준 단원 연결(비우면 이름으로 다시 찾음) */
+    @Transactional
+    public void editUnit(Long bookId, Long unitId, String name, List<RangeEdit> newRanges, List<Long> standardUnitIds) {
+        require(job(bookId), ImportState.UNIT_CHECK);
+        Unit unit = units.findById(unitId).filter(u -> u.getBookId().equals(bookId))
+                .orElseThrow(() -> ApiException.notFound("단원을 찾을 수 없습니다."));
+        if (name != null && !name.isBlank()) {
+            unit.setName(name.strip());
+        }
+        if (newRanges != null) {
+            replaceRanges(bookId, unit, newRanges);
+        }
+        if (standardUnitIds != null) {
+            unit.getStandardUnitIds().clear();
+            unit.getStandardUnitIds().addAll(standardUnitIds);
+        }
+    }
+
+    /** 단원 추가(책 전체 한 파일을 여러 단원으로 나눌 때) */
+    @Transactional
+    public Long addUnit(Long bookId, String name, List<RangeEdit> newRanges) {
+        require(job(bookId), ImportState.UNIT_CHECK);
+        int order = units.findByBookIdOrderBySortOrderAsc(bookId).stream().mapToInt(Unit::getSortOrder).max().orElse(0) + 1;
+        Unit unit = units.save(new Unit(bookId, null, UnitLevel.MID, name == null || name.isBlank() ? "새 단원" : name.strip(), order, null));
+        replaceRanges(bookId, unit, newRanges == null ? List.of() : newRanges);
+        return unit.getId();
+    }
+
+    @Transactional
+    public void deleteUnit(Long bookId, Long unitId) {
+        require(job(bookId), ImportState.UNIT_CHECK);
+        Unit unit = units.findById(unitId).filter(u -> u.getBookId().equals(bookId))
+                .orElseThrow(() -> ApiException.notFound("단원을 찾을 수 없습니다."));
+        ranges.deleteByUnitId(unit.getId());
+        units.delete(unit);
+    }
+
+    private void replaceRanges(Long bookId, Unit unit, List<RangeEdit> newRanges) {
+        for (RangeEdit r : newRanges) {
+            BookFile f = files.findById(r.bookFileId()).filter(x -> x.getBookId().equals(bookId))
+                    .orElseThrow(() -> ApiException.badRequest("이 책의 파일이 아닙니다."));
+            if (r.fromPage() < 1 || r.toPage() < r.fromPage() || r.toPage() > f.getPageCount()) {
+                throw ApiException.badRequest("쪽 범위가 맞지 않습니다: " + f.getOriginalName() + " " + r.fromPage() + "~" + r.toPage()
+                        + "쪽(파일은 " + f.getPageCount() + "쪽)");
+            }
+        }
+        ranges.deleteByUnitId(unit.getId());
+        ranges.flush();
+        for (RangeEdit r : newRanges) {
+            ranges.save(new UnitRange(unit.getId(), r.bookFileId(), r.kind(), r.fromPage(), r.toPage()));
+        }
+    }
+
+    /** 단원 확인 전에 보여 줄 예상 변환: 아직 변환하지 않은 쪽 수와 비용(쪽당 $0.005, 14장) */
+    @Transactional(readOnly = true)
+    public int pagesToConvert(Long bookId) {
+        int n = 0;
+        Map<Long, SortedSet<Integer>> needed = new LinkedHashMap<>();
+        for (Unit u : units.findByBookIdOrderBySortOrderAsc(bookId)) {
+            for (UnitRange r : ranges.findByUnitIdOrderByIdAsc(u.getId())) {
+                SortedSet<Integer> set = needed.computeIfAbsent(r.getBookFileId(), k -> new TreeSet<>());
+                for (int p = r.getFromPage(); p <= r.getToPage(); p++) {
+                    set.add(p);
+                }
+            }
+        }
+        for (Map.Entry<Long, SortedSet<Integer>> e : needed.entrySet()) {
+            SortedSet<Integer> missing = new TreeSet<>(e.getValue());
+            conversions.findByBookFileIdOrderByFilePageAsc(e.getKey()).forEach(c -> missing.remove(c.getFilePage()));
+            n += missing.size();
+        }
+        return n;
+    }
+
+    // ---------- 유형 확인(유형 확인 대기) ----------
+
+    /**
+     * 대표 유형 확인 → 완료. 고친 유형(이름·대표 여부)을 저장하고, 이 책 문제가 쓰는 유형을 모두 "선생님 확인"으로 둔다.
+     *
+     * @param edits 유형 id → (새 이름, 대표 여부). 없는 유형은 그대로
+     */
+    @Transactional
+    public void confirmTypes(Long bookId, Map<Long, TypeEdit> edits) {
+        BookImport job = job(bookId);
+        require(job, ImportState.TYPE_CHECK);
+        Set<Long> used = new java.util.HashSet<>();
+        problems.findByBookIdAndOriginProblemIdIsNull(bookId).forEach(p -> {
+            if (p.getTypeId() != null) {
+                used.add(p.getTypeId());
+            }
+        });
+        for (Map.Entry<Long, TypeEdit> e : edits.entrySet()) {
+            SolvingType t = types.findById(e.getKey()).orElseThrow(() -> ApiException.notFound("유형을 찾을 수 없습니다."));
+            if (e.getValue().name() != null && !e.getValue().name().isBlank()) {
+                t.setName(e.getValue().name().strip());
+            }
+            if (e.getValue().representative() != null) {
+                t.setRepresentative(e.getValue().representative());
+            }
+            used.add(t.getId());
+        }
+        types.findAllById(used).forEach(t -> t.setConfirmed(true));
+        move(job, ImportState.DONE, "등록 완료", 100);
+    }
+
+    public record TypeEdit(String name, Boolean representative) {
     }
 
     // ---------- 작업 실행 ----------
