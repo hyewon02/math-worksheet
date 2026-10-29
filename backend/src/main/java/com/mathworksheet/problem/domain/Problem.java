@@ -97,6 +97,71 @@ public class Problem {
     @Column(name = "quality_reasons")
     private String qualityReasons;
 
+    // ---------- 책 정보(설계서 6장, V6) ----------
+
+    @Column(name = "book_id")
+    private Long bookId;
+
+    @Column(name = "unit_id")
+    private Long unitId;
+
+    @Column(name = "section_id")
+    private Long sectionId;
+
+    /** 문제별 표준 단원(소단원). 여러 소단원이 섞인 구역의 문제는 AI가 분류한다 */
+    @Column(name = "standard_unit_id")
+    private Long standardUnitId;
+
+    @Column(name = "type_id")
+    private Long typeId;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "source_kind", nullable = false, length = 20)
+    private SourceKind sourceKind = SourceKind.ORIGINAL;
+
+    /** 상·중·하 */
+    @Column(length = 2)
+    private String difficulty;
+
+    /** 난이도 출처: BOOK(책 표시) / AI */
+    @Column(name = "difficulty_source", length = 10)
+    private String difficultySource;
+
+    /** 책 난이도 원문(예: ●●●○○, 기초 문제) */
+    @Column(name = "book_difficulty", length = 30)
+    private String bookDifficulty;
+
+    /** 단순 문제(O/X·용어 빈칸 등): 시험지에서 뽑지 않는다(설계서 5장 B) */
+    @Column(nullable = false)
+    private boolean simple;
+
+    /** 단순 문제 판정 출처: RULE / AI / TEACHER */
+    @Column(name = "simple_source", length = 10)
+    private String simpleSource;
+
+    @Column(nullable = false)
+    private boolean essay;
+
+    /** 하위 문항별 정답(JSON 배열). 정답지 원문의 일부만 담는다 */
+    @Lob
+    @Column(name = "answers_json")
+    private String answersJson;
+
+    /** AI가 쓴 해설 요약(원본과 구분해 저장·표시, 절대 원칙 2) */
+    @Lob
+    @Column(name = "explanation_summary")
+    private String explanationSummary;
+
+    /** 서술형 채점 기준(정답지 원문, 없으면 AI가 쓴 것) */
+    @Lob
+    private String rubric;
+
+    /** AI 처리 기록(모델·시각·검산 결과, JSON 줄) */
+    @Lob
+    @Column(name = "ai_log")
+    private String aiLog;
+
     @Version
     private Long version;
 
@@ -317,7 +382,75 @@ public class Problem {
         regions.forEach(r -> copy.addRegion(r.getBookFileId(), r.getFilePage(), r.getPrintedPage(), r.getX(), r.getY(),
                 r.getWidth(), r.getHeight()));
         copy.flag("선생님 변형: 정답을 새로 넣어 주세요");
+        // 책·단원·유형·난이도는 원본에서 물려받는다(설계서 6장)
+        copy.sourceKind = SourceKind.TEACHER_VARIANT;
+        copy.placeInBook(bookId, unitId, sectionId);
+        copy.classify(standardUnitId, typeId);
+        copy.setDifficulty(difficulty, difficultySource);
+        copy.essay = essay;
         return copy;
+    }
+
+    // ---------- 책 등록에서 채우는 정보(설계서 5장 A) ----------
+
+    /** 책·단원·구역 위치 */
+    public void placeInBook(Long bookId, Long unitId, Long sectionId) {
+        this.bookId = bookId;
+        this.unitId = unitId;
+        this.sectionId = sectionId;
+    }
+
+    /** 표준 단원·유형 분류(AI 또는 선생님) */
+    public void classify(Long standardUnitId, Long typeId) {
+        this.standardUnitId = standardUnitId;
+        this.typeId = typeId;
+    }
+
+    /**
+     * 난이도. 책 표시가 있으면 BOOK(출판사 설정 변환표), 없으면 AI.
+     *
+     * @param source BOOK / AI / TEACHER
+     */
+    public void setDifficulty(String difficulty, String source) {
+        this.difficulty = difficulty;
+        this.difficultySource = source;
+    }
+
+    public void setBookDifficulty(String bookDifficulty) {
+        this.bookDifficulty = bookDifficulty;
+    }
+
+    /** @param source RULE / AI / TEACHER */
+    public void markSimple(boolean simple, String source) {
+        this.simple = simple;
+        this.simpleSource = source;
+    }
+
+    public void markEssay(boolean essay) {
+        this.essay = essay;
+    }
+
+    public void markSourceKind(SourceKind sourceKind) {
+        this.sourceKind = sourceKind;
+    }
+
+    /** 하위 문항별 정답(JSON 배열). 정답지 원문의 연속된 일부만 넣는다 */
+    public void setAnswers(String answersJson) {
+        this.answersJson = answersJson;
+    }
+
+    /** AI가 쓴 해설 요약 */
+    public void setExplanationSummary(String explanationSummary) {
+        this.explanationSummary = explanationSummary;
+    }
+
+    public void setRubric(String rubric) {
+        this.rubric = rubric;
+    }
+
+    /** AI 처리 기록 한 줄을 덧붙인다 */
+    public void appendAiLog(String line) {
+        this.aiLog = aiLog == null || aiLog.isBlank() ? line : aiLog + "\n" + line;
     }
 
     /** 시험지에 쓸 수 있는 문제(제외가 아님) */
@@ -415,5 +548,68 @@ public class Problem {
 
     public LocalDateTime getUpdatedAt() {
         return updatedAt;
+    }
+    public Long getBookId() {
+        return bookId;
+    }
+
+    public Long getUnitId() {
+        return unitId;
+    }
+
+    public Long getSectionId() {
+        return sectionId;
+    }
+
+    public Long getStandardUnitId() {
+        return standardUnitId;
+    }
+
+    public Long getTypeId() {
+        return typeId;
+    }
+
+    public SourceKind getSourceKind() {
+        return sourceKind;
+    }
+
+    public String getDifficulty() {
+        return difficulty;
+    }
+
+    public String getDifficultySource() {
+        return difficultySource;
+    }
+
+    public String getBookDifficulty() {
+        return bookDifficulty;
+    }
+
+    public boolean isSimple() {
+        return simple;
+    }
+
+    public String getSimpleSource() {
+        return simpleSource;
+    }
+
+    public boolean isEssay() {
+        return essay;
+    }
+
+    public String getAnswersJson() {
+        return answersJson;
+    }
+
+    public String getExplanationSummary() {
+        return explanationSummary;
+    }
+
+    public String getRubric() {
+        return rubric;
+    }
+
+    public String getAiLog() {
+        return aiLog;
     }
 }
