@@ -123,7 +123,16 @@ public final class AiTasks {
 
     // ---------- 해설 요약·채점 기준 ----------
 
+    /** 학생용 해설에 들어가면 안 되는 원문·정답지 이야기(지시문으로 다 막히지 않아 코드가 찾는다) */
+    static final java.util.regex.Pattern META = java.util.regex.Pattern.compile(
+            "정답지|풀이\\s*원문|원문에|제시되어|제시한다|제시된|풀이 과정(은|이)\\s*없");
+
+    /** @param metaTalk 원문·정답지 이야기가 섞임 → 다시 만들고, 그래도 섞이면 확인 필요 */
     public record Summary(String summary, String rubric, Response response) {
+
+        public boolean metaTalk() {
+            return META.matcher(summary).find();
+        }
     }
 
     public Summary summarize(ProblemInput p) {
@@ -140,6 +149,7 @@ public final class AiTasks {
                 할 일:
                 1. summary: 정답지 풀이를 학생용 답지 해설로 2~4줄로 줄인다. 최종 답을 반드시 넣는다.
                    풀이에 없는 계산이나 주장을 더하지 않는다. 풀이에 다른 문제의 내용이 섞여 있으면 뺀다.
+                   학생이 읽는 해설이므로 원문·정답지에 대한 말("정답지에는 답만 있다" 등)은 쓰지 않는다.
                 2. rubric: 서술형이고 정답지 채점 기준이 없을 때만 단계별 채점 기준을 "단계 - 비율%" 줄로 쓴다(합 100%).
                    그 밖에는 빈 문자열.""");
         Response r = call(new Request(Purpose.SUMMARY, HAIKU, SYSTEM, u.toString(), "summary", schema, 8000, "low"));

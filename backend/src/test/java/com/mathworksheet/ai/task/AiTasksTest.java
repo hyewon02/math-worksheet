@@ -55,6 +55,14 @@ class AiTasksTest {
     }
 
     @Test
+    void 해설_요약에_원문_정답지_이야기가_섞이면_표시한다() {
+        var ok = new AiTasks(new FakeLlm(r -> "{\"summary\":\"한 외각이 40°이므로 정구각형이다.\",\"rubric\":\"\"}")).summarize(P);
+        var meta = new AiTasks(new FakeLlm(r -> "{\"summary\":\"정답지에는 답만 제시되어 있다. 정구각형\",\"rubric\":\"\"}")).summarize(P);
+        assertThat(ok.metaTalk()).isFalse();
+        assertThat(meta.metaTalk()).isTrue();
+    }
+
+    @Test
     void 형식에_맞지_않는_답은_쓰지_않는다() {
         var ai = new AiTasks(new FakeLlm(r -> "{\"subUnit\":\"없는 소단원\",\"type\":\"x\",\"newType\":false,\"difficulty\":\"매우 어려움\",\"reason\":\"\"}"));
         var unit = new StandardUnits.Unit(1, 2, "평면도형의 성질", List.of("다각형", "원과 부채꼴"));

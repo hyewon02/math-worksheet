@@ -136,6 +136,8 @@ public final class AiReport {
         long rubrics = sums.stream().filter(i -> !String.valueOf(i.data().get("rubric")).isBlank()).count();
         md.append(String.format("%n## 3. 해설 요약%n%n- %d문제 요약, 정답지 최종 답이 요약에 그대로 들어감 %d/%d (%s), AI 채점 기준 생성 %d%n",
                 sums.size(), incl, withAnswer, pct((int) incl, (int) withAnswer), rubrics));
+        long meta = sums.stream().filter(i -> Boolean.TRUE.equals(i.data().get("metaTalk"))).count();
+        md.append(String.format("- 원문·정답지 이야기가 섞인 요약 %d (등록 때는 다시 만들고, 그래도 섞이면 확인 필요)%n", meta));
 
         // 정답 인용
         List<Item> quotes = items(run, "정답 인용");

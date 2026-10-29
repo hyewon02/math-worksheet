@@ -208,6 +208,7 @@ public final class AiEval {
                     Map<String, Object> d = new LinkedHashMap<>();
                     d.put("summary", s.summary());
                     d.put("rubric", s.rubric());
+                    d.put("metaTalk", s.metaTalk());
                     d.put("answerIncluded", p.ruleAnswer() == null ? "정답 없음" : String.valueOf(contains(s.summary(), p.ruleAnswer())));
                     return new Out<>(s, s.response(), d);
                 });
