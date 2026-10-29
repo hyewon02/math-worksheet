@@ -5,10 +5,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.time.Clock;
-import java.time.Duration;
-import java.time.LocalDateTime;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 
@@ -22,26 +19,23 @@ import com.mathworksheet.common.ApiException;
 import com.mathworksheet.problem.domain.Figure;
 import com.mathworksheet.problem.domain.Problem;
 import com.mathworksheet.problem.domain.ProblemGroup;
-import com.mathworksheet.problem.domain.ProblemGroupRegion;
 import com.mathworksheet.problem.repository.FigureRepository;
 import com.mathworksheet.problem.repository.ProblemGroupRepository;
 import com.mathworksheet.problem.repository.ProblemRepository;
 import com.mathworksheet.storage.ImageStorage;
 
 /**
- * 변형 문제와 휴지통(설계서 6장).
+ * 직접 변형과 품질 상태(설계서 6장).
  * <ul>
- *   <li>복제해서 변형: 원본을 가리키는 새 문제(검수 대기). 그림은 파일까지 새 이름으로 복사하고, 복사본 본문의 그림 표시 이름만
+ *   <li>복제해서 변형: 원본을 가리키는 새 문제(확인 필요: 정답을 새로 넣어야 함). 그림은 파일까지 새 이름으로 복사하고, 복사본 본문의 그림 표시 이름만
  *       새 이름으로 바꾼다(그림 이름은 전체에서 하나뿐이어야 한다). 글자 내용은 원본 그대로다. 묶음 문제면 공통 지문도 복사한다.</li>
- *   <li>휴지통: 지우면 휴지통으로, 30일이 지나면 실제로 지운다. 담긴 문제지는 스냅샷이 있어 그대로 다시 만들 수 있다.
- *       그림 파일은 스냅샷이 가리키므로 지우지 않는다.</li>
+ *   <li>제외·다시 쓰기·이상 없음: 휴지통은 없다. 문제를 지우지 않고 제외로 둔다.</li>
  * </ul>
  */
 @Service
 public class ProblemLifecycleService {
 
     private static final Logger log = LoggerFactory.getLogger(ProblemLifecycleService.class);
-    static final Duration TRASH_KEEP = Duration.ofDays(30);
     private static final java.util.regex.Pattern FIGURE_MARKER = java.util.regex.Pattern.compile("\\[그림:([^\\]]+)]");
 
     private final ProblemRepository problems;
@@ -71,8 +65,8 @@ public class ProblemLifecycleService {
     @Transactional
     public Long variant(Long id) {
         Problem origin = find(id);
-        if (!origin.isInBank()) {
-            throw ApiException.badRequest("검수를 마친 문제만 복제할 수 있습니다.");
+        if (!origin.isUsable()) {
+            throw ApiException.badRequest("제외한 문제는 복제할 수 없습니다. 먼저 '다시 쓰기'를 눌러 주세요.");
         }
         Map<String, String> renamed = new HashMap<>();
 
@@ -80,9 +74,6 @@ public class ProblemLifecycleService {
         if (origin.getGroup() != null) {
             ProblemGroup g = origin.getGroup();
             groupCopy = groups.save(new ProblemGroup("(복사 중)"));
-            for (ProblemGroupRegion r : g.getRegions()) {
-                groupCopy.addRegion(r.getSourceImageId(), r.getX(), r.getY(), r.getWidth(), r.getHeight());
-            }
             for (Figure f : g.getFigures()) {
                 String marker = copyFigure(f, "g" + groupCopy.getId());
                 renamed.put(f.getMarker(), marker);
@@ -142,48 +133,26 @@ public class ProblemLifecycleService {
         return out.toString();
     }
 
-    // ---------- 휴지통 ----------
+    // ---------- 품질 상태(제외·다시 쓰기·이상 없음) ----------
 
+    /** 제외: 시험지에 쓰지 않는다. 지우지 않으므로 담긴 문제지·변형 문제의 원본 연결이 그대로 남는다 */
     @Transactional
-    public void moveToTrash(Long id) {
-        find(id).moveToTrash(LocalDateTime.now(clock));
+    public void exclude(Long id) {
+        find(id).exclude();
     }
 
     @Transactional
-    public void restore(Long id) {
-        problems.findById(id).orElseThrow(() -> ApiException.notFound("문제를 찾을 수 없습니다.")).restore();
+    public void reuse(Long id) {
+        find(id).reuse();
     }
 
-    @Transactional(readOnly = true)
-    public List<Problem> trash() {
-        List<Problem> list = problems.findByDeletedAtIsNotNullOrderByDeletedAtDesc();
-        list.forEach(p -> p.getChoices().size());
-        return list;
-    }
-
-    /** 30일 지난 휴지통 문제를 실제로 지운다. {@link TrashPurger}가 앱이 켜질 때와 하루마다 부른다 */
+    /** "이상 없음": 확인 필요 표시를 없앤다 */
     @Transactional
-    public int purge() {
-        LocalDateTime cutoff = LocalDateTime.now(clock).minus(TRASH_KEEP);
-        List<Problem> expired = problems.findByDeletedAtBefore(cutoff);
-        for (Problem p : expired) {
-            problems.findByOriginProblemId(p.getId()).forEach(Problem::forgetOrigin);
-            ProblemGroup group = p.getGroup();
-            problems.delete(p);
-            problems.flush();
-            if (group != null && problems.countByGroupId(group.getId()) == 0) {
-                groups.delete(group);
-            }
-        }
-        if (!expired.isEmpty()) {
-            log.info("휴지통에서 30일 지난 문제 {}개를 지웠습니다", expired.size());
-        }
-        return expired.size();
+    public void markNormal(Long id) {
+        find(id).markNormal();
     }
 
     private Problem find(Long id) {
-        return problems.findById(id)
-                .filter(p -> p.getDeletedAt() == null)
-                .orElseThrow(() -> ApiException.notFound("문제를 찾을 수 없습니다. 삭제되었을 수 있습니다."));
+        return problems.findById(id).orElseThrow(() -> ApiException.notFound("문제를 찾을 수 없습니다."));
     }
 }

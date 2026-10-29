@@ -2,9 +2,7 @@ package com.mathworksheet.problem.domain;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.regex.Pattern;
 
 import org.hibernate.annotations.CreationTimestamp;
@@ -24,9 +22,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.JoinTable;
 import jakarta.persistence.Lob;
-import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
@@ -36,8 +32,8 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
 /**
- * 검수본 문제(설계서 6장). OCR 원문(OcrResult)과 분리되어 있으며, 본문은 검수 화면에서 사람이 고칠 때만 바뀐다.
- * 여러 선생님이 동시에 고칠 수 있어 {@code @Version} 낙관적 잠금을 건다.
+ * 문제(설계서 6장). 본문·보기는 PDF 변환 원문에서 만든 그대로이고, 문제 고치기 팝업에서 사람이 고칠 때만 바뀐다.
+ * 품질 상태는 정상 / 확인 필요(사유) / 제외. 여러 선생님이 동시에 고칠 수 있어 {@code @Version} 낙관적 잠금을 건다.
  */
 @Entity
 @Table(name = "problem")
@@ -93,17 +89,16 @@ public class Problem {
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
-    @Column(name = "review_status", nullable = false, length = 20)
-    private ReviewStatus reviewStatus;
+    @Column(name = "quality_status", nullable = false, length = 10)
+    private QualityStatus qualityStatus = QualityStatus.NORMAL;
 
-    @Column(name = "hold_memo", length = 1000)
-    private String holdMemo;
+    /** 확인 필요 사유. 한 줄에 하나 */
+    @Lob
+    @Column(name = "quality_reasons")
+    private String qualityReasons;
 
     @Version
     private Long version;
-
-    @Column(name = "deleted_at")
-    private LocalDateTime deletedAt;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -125,12 +120,6 @@ public class Problem {
     @OrderBy("sortOrder")
     private List<ProblemRegion> regions = new ArrayList<>();
 
-    @ManyToMany
-    @JoinTable(name = "problem_tag",
-            joinColumns = @JoinColumn(name = "problem_id"),
-            inverseJoinColumns = @JoinColumn(name = "tag_id"))
-    private Set<Tag> tags = new LinkedHashSet<>();
-
     protected Problem() {
     }
 
@@ -142,7 +131,6 @@ public class Problem {
         this.page = page;
         this.originalNumber = originalNumber;
         this.answerStatus = AnswerStatus.LATER;
-        this.reviewStatus = ReviewStatus.REVIEW_PENDING;
     }
 
     @PrePersist
@@ -171,10 +159,6 @@ public class Problem {
         figures.add(Figure.ofProblem(this, marker, filePath, figures.size() + 1, displayWidth));
     }
 
-    public void addTag(Tag tag) {
-        tags.add(tag);
-    }
-
     /**
      * 그림(자식 행)만 바뀌어도 문제 version이 오르게 한다. 자식 행 변경은 부모 {@code @Version}을 올리지 않아
      * 담긴 문제지가 "수정됨"을 알 수 없기 때문이다(Worksheet.touch()와 같은 방식).
@@ -188,14 +172,15 @@ public class Problem {
         return figures.removeIf(f -> f.getMarker().equals(marker));
     }
 
-    public void addRegion(Long sourceImageId, int x, int y, int width, int height) {
-        regions.add(new ProblemRegion(this, sourceImageId, x, y, width, height, regions.size() + 1));
+    /** 원본 PDF 영역(책 파일 + 파일 안 쪽 + Mathpix 좌표) */
+    public void addRegion(Long bookFileId, Integer filePage, Integer printedPage, int x, int y, int width, int height) {
+        regions.add(new ProblemRegion(this, bookFileId, filePage, printedPage, x, y, width, height, regions.size() + 1));
     }
 
-    // ---------- 검수(설계서 5장 4단계) ----------
+    // ---------- 고치기 ----------
 
     /**
-     * 검수 화면의 저장. 본문은 사람이 고친 그대로 저장한다(정리·보정하지 않음).
+     * 문제 고치기 저장. 본문은 사람이 고친 그대로 저장한다(정리·보정하지 않음).
      *
      * @return 본문이나 보기가 바뀌었으면 true(완료된 문제는 시험 변환을 다시 해야 한다)
      */
@@ -223,32 +208,49 @@ public class Problem {
         return contentChanged;
     }
 
-    public void replaceTags(Set<Tag> newTags) {
-        tags.clear();
-        tags.addAll(newTags);
-    }
+    // ---------- 품질 상태(설계서 5장) ----------
 
-    /** 판단이 안 서는 문제는 보류와 한 줄 메모를 남긴다. 누구든 이어서 처리한다 */
-    public void hold(String memo) {
-        requireReviewable();
-        this.reviewStatus = ReviewStatus.ON_HOLD;
-        this.holdMemo = memo == null ? null : memo.strip();
-    }
-
-    /** 시험 변환에서 Word 수식으로 바꿀 수 없는 수식이 나옴. 고칠 때까지 문제은행에 담을 수 없다 */
-    public void markConvertError() {
-        this.reviewStatus = ReviewStatus.CONVERT_ERROR;
-    }
-
-    public boolean isUnderReview() {
-        return reviewStatus == ReviewStatus.REVIEW_PENDING || reviewStatus == ReviewStatus.ON_HOLD
-                || reviewStatus == ReviewStatus.CONVERT_ERROR;
-    }
-
-    private void requireReviewable() {
-        if (!isUnderReview()) {
-            throw ApiException.badRequest("이미 검수를 마친 문제입니다.");
+    /** 확인 필요 사유를 더한다. 제외된 문제는 제외 그대로 두고 사유만 남긴다 */
+    public void flag(String reason) {
+        List<String> list = new ArrayList<>(qualityReasonList());
+        if (!list.contains(reason)) {
+            list.add(reason);
         }
+        this.qualityReasons = String.join("\n", list);
+        if (qualityStatus != QualityStatus.EXCLUDED) {
+            this.qualityStatus = QualityStatus.CHECK;
+        }
+    }
+
+    /** 시험 변환에서 Word 수식으로 바꿀 수 없는 수식이 나옴 */
+    public void markConvertError() {
+        flag("수식 변환 오류");
+    }
+
+    /** 선생님의 "이상 없음": 사유를 지우고 정상으로. 다음 시험지부터 표시 없음(14장) */
+    public void markNormal() {
+        if (qualityStatus == QualityStatus.EXCLUDED) {
+            throw ApiException.badRequest("제외한 문제입니다. 먼저 '다시 쓰기'를 눌러 주세요.");
+        }
+        this.qualityReasons = null;
+        this.qualityStatus = QualityStatus.NORMAL;
+    }
+
+    /** 제외: 시험지에 쓰지 않는다. 담긴 문제지는 스냅샷으로 그대로 다시 만들 수 있다 */
+    public void exclude() {
+        this.qualityStatus = QualityStatus.EXCLUDED;
+    }
+
+    /** 다시 쓰기: 남은 확인 필요 사유가 있으면 확인 필요로, 없으면 정상으로 */
+    public void reuse() {
+        if (qualityStatus != QualityStatus.EXCLUDED) {
+            throw ApiException.badRequest("제외한 문제가 아닙니다.");
+        }
+        this.qualityStatus = qualityReasonList().isEmpty() ? QualityStatus.NORMAL : QualityStatus.CHECK;
+    }
+
+    public List<String> qualityReasonList() {
+        return qualityReasons == null || qualityReasons.isBlank() ? List.of() : List.of(qualityReasons.split("\n"));
     }
 
     /**
@@ -300,18 +302,11 @@ public class Problem {
         this.answerStatus = AnswerStatus.LATER;
     }
 
-    /** 검수 완료 + 시험 변환 통과. 3단계(검수 화면)에서 시험 변환 결과로 호출한다 */
-    public void completeReview() {
-        this.reviewStatus = ReviewStatus.DONE;
-    }
-
-    // ---------- 조회 ----------
-
-    // ---------- 변형 문제·휴지통(설계서 6장) ----------
+    // ---------- 직접 변형(설계서 6장) ----------
 
     /**
-     * "복제해서 변형": 원본을 가리키는 새 문제(검수 대기). 본문·보기·태그·사진 영역을 복사하고 정답은 비운다
-     * (숫자를 바꾼 문제는 정답을 새로 입력해야 한다). 그림·묶음은 호출하는 쪽이 복사해 붙인다.
+     * "복제해서 변형": 원본을 가리키는 새 문제(확인 필요: 숫자를 바꾼 뒤 정답을 새로 넣어야 함). 본문·보기·원본 영역을
+     * 복사하고 정답은 비운다. 그림·묶음은 호출하는 쪽이 복사해 붙인다.
      *
      * @param body 그림 표시 이름을 새 그림 이름으로 바꾼 본문(글자 내용은 원본과 같다)
      */
@@ -319,33 +314,15 @@ public class Problem {
         Problem copy = new Problem(type, body, textbook, grade, page, originalNumber);
         copy.originProblemId = this.id;
         choiceContents.forEach(copy::addChoice);
-        copy.tags.addAll(tags);
-        regions.forEach(r -> copy.addRegion(r.getSourceImageId(), r.getX(), r.getY(), r.getWidth(), r.getHeight()));
+        regions.forEach(r -> copy.addRegion(r.getBookFileId(), r.getFilePage(), r.getPrintedPage(), r.getX(), r.getY(),
+                r.getWidth(), r.getHeight()));
+        copy.flag("선생님 변형: 정답을 새로 넣어 주세요");
         return copy;
     }
 
-    /** 휴지통으로. 30일 뒤 실제로 지운다. 담긴 문제지는 스냅샷으로 그대로 다시 만들 수 있다 */
-    public void moveToTrash(LocalDateTime now) {
-        if (deletedAt != null) {
-            throw ApiException.badRequest("이미 휴지통에 있는 문제입니다.");
-        }
-        this.deletedAt = now;
-    }
-
-    public void restore() {
-        if (deletedAt == null) {
-            throw ApiException.badRequest("휴지통에 있는 문제가 아닙니다.");
-        }
-        this.deletedAt = null;
-    }
-
-    /** 원본이 실제로 지워지면 변형 문제의 원본 표시를 끊는다(외래 키) */
-    public void forgetOrigin() {
-        this.originProblemId = null;
-    }
-
-    public boolean isInBank() {
-        return reviewStatus == ReviewStatus.DONE && deletedAt == null;
+    /** 시험지에 쓸 수 있는 문제(제외가 아님) */
+    public boolean isUsable() {
+        return qualityStatus != QualityStatus.EXCLUDED;
     }
 
     /** 정답지의 "정답 미입력 · 출처: …"에 쓰는 출처. 예: "쎈 중2-1 52쪽 1203번" */
@@ -412,16 +389,12 @@ public class Problem {
         return searchText;
     }
 
-    public ReviewStatus getReviewStatus() {
-        return reviewStatus;
+    public QualityStatus getQualityStatus() {
+        return qualityStatus;
     }
 
     public Long getVersion() {
         return version;
-    }
-
-    public LocalDateTime getDeletedAt() {
-        return deletedAt;
     }
 
     public LocalDateTime getCreatedAt() {
@@ -436,16 +409,8 @@ public class Problem {
         return figures;
     }
 
-    public Set<Tag> getTags() {
-        return tags;
-    }
-
     public List<ProblemRegion> getRegions() {
         return regions;
-    }
-
-    public String getHoldMemo() {
-        return holdMemo;
     }
 
     public LocalDateTime getUpdatedAt() {

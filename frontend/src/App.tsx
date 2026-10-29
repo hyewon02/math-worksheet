@@ -1,18 +1,16 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
-import TrashPage from './pages/TrashPage'
 import WorksheetsPage from './pages/compose/WorksheetsPage'
 
 const BankPage = lazy(() => import('./pages/bank/BankPage'))
 const ComposePage = lazy(() => import('./pages/compose/ComposePage'))
 
 // v2 정리 중(설계서 11장 0단계): 사진 등록·작업 현황·나누기·검수 화면은 없앴다. 책 등록·책 상세 화면은 3단계,
-// 시험지 만들기·미리보기는 4단계에서 만든다. 휴지통은 v2 데이터 모델에서 "제외"로 바뀐다.
+// 시험지 만들기·미리보기는 4단계에서 만든다. 휴지통은 없고 문제은행의 "제외"·"다시 쓰기"로 바뀌었다.
 const screens = [
   { path: '/bank', title: '문제은행' },
   { path: '/compose', title: '문제지 만들기' },
   { path: '/worksheets', title: '저장된 문제지' },
-  { path: '/trash', title: '휴지통' },
   { path: '/settings', title: '설정' },
 ]
 
@@ -20,7 +18,6 @@ const built: Record<string, React.ReactNode> = {
   '/bank': <BankPage />,
   '/compose': <ComposePage />,
   '/worksheets': <WorksheetsPage />,
-  '/trash': <TrashPage />,
 }
 
 export default function App() {

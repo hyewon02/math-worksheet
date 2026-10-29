@@ -14,9 +14,8 @@ import com.mathworksheet.common.ApiException;
 import com.mathworksheet.common.PageResponse;
 import com.mathworksheet.problem.domain.AnswerStatus;
 import com.mathworksheet.problem.domain.Problem;
-import com.mathworksheet.problem.domain.ReviewStatus;
+import com.mathworksheet.problem.domain.QualityStatus;
 import com.mathworksheet.problem.domain.SearchText;
-import com.mathworksheet.problem.domain.Tag;
 import com.mathworksheet.problem.repository.ProblemRepository;
 import com.mathworksheet.problem.service.ProblemDtos.AnswerUpdate;
 import com.mathworksheet.problem.service.ProblemDtos.ProblemView;
@@ -67,16 +66,19 @@ public class ProblemService {
     }
 
     private Problem find(Long id) {
-        return problems.findById(id)
-                .filter(p -> p.getDeletedAt() == null)
-                .orElseThrow(() -> ApiException.notFound("문제를 찾을 수 없습니다. 삭제되었을 수 있습니다."));
+        return problems.findById(id).orElseThrow(() -> ApiException.notFound("문제를 찾을 수 없습니다."));
     }
 
     static Specification<Problem> bankSpec(SearchCondition c) {
         return (root, query, cb) -> {
             List<Predicate> where = new ArrayList<>();
-            where.add(cb.equal(root.get("reviewStatus"), ReviewStatus.DONE));
-            where.add(cb.isNull(root.get("deletedAt")));
+            // 기본: 원본 문제 중 제외가 아닌 것. 변형 문제는 문제은행에서 기본으로 숨긴다(설계서 6장)
+            where.add(cb.isNull(root.get("originProblemId")));
+            if (c.status() != null) {
+                where.add(cb.equal(root.get("qualityStatus"), c.status()));
+            } else {
+                where.add(cb.notEqual(root.get("qualityStatus"), QualityStatus.EXCLUDED));
+            }
             if (hasText(c.textbook())) {
                 where.add(cb.equal(root.get("textbook"), c.textbook().strip()));
             }
@@ -94,11 +96,6 @@ public class ProblemService {
                 if (!keyword.isEmpty()) {
                     where.add(cb.like(root.get("searchText"), "%" + escapeLike(keyword) + "%", '\\'));
                 }
-            }
-            if (hasText(c.tag())) {
-                Join<Problem, Tag> tag = root.join("tags");
-                where.add(cb.equal(tag.get("name"), c.tag().strip()));
-                query.distinct(true);
             }
             return cb.and(where.toArray(Predicate[]::new));
         };

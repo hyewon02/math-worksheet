@@ -39,10 +39,6 @@ public class ProblemGroup {
     @OrderBy("sortOrder")
     private List<Figure> figures = new ArrayList<>();
 
-    @OneToMany(mappedBy = "group", cascade = CascadeType.ALL, orphanRemoval = true)
-    @OrderBy("sortOrder")
-    private List<ProblemGroupRegion> regions = new ArrayList<>();
-
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -90,13 +86,5 @@ public class ProblemGroup {
 
     public boolean removeFigure(String marker) {
         return figures.removeIf(f -> f.getMarker().equals(marker));
-    }
-
-    public void addRegion(Long sourceImageId, int x, int y, int width, int height) {
-        regions.add(new ProblemGroupRegion(this, sourceImageId, x, y, width, height, regions.size() + 1));
-    }
-
-    public List<ProblemGroupRegion> getRegions() {
-        return regions;
     }
 }

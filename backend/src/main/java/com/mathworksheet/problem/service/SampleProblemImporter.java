@@ -14,10 +14,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mathworksheet.problem.domain.Problem;
 import com.mathworksheet.problem.domain.ProblemGroup;
 import com.mathworksheet.problem.domain.ProblemType;
-import com.mathworksheet.problem.domain.Tag;
 import com.mathworksheet.problem.repository.ProblemGroupRepository;
 import com.mathworksheet.problem.repository.ProblemRepository;
-import com.mathworksheet.problem.repository.TagRepository;
 import com.mathworksheet.storage.ImageStorage;
 
 /**
@@ -31,15 +29,13 @@ public class SampleProblemImporter {
 
     private final ProblemRepository problems;
     private final ProblemGroupRepository groups;
-    private final TagRepository tags;
     private final ImageStorage images;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    public SampleProblemImporter(ProblemRepository problems, ProblemGroupRepository groups, TagRepository tags,
+    public SampleProblemImporter(ProblemRepository problems, ProblemGroupRepository groups,
                                  ImageStorage images) {
         this.problems = problems;
         this.groups = groups;
-        this.tags = tags;
         this.images = images;
     }
 
@@ -93,12 +89,7 @@ public class SampleProblemImporter {
         if (item.answer() != null) {
             problem.enterAnswer(item.answer());
         }
-        if (item.tags() != null) {
-            for (String name : item.tags()) {
-                problem.addTag(tags.findByName(name).orElseGet(() -> tags.save(new Tag(name))));
-            }
-        }
-        problem.completeReview();
+        // 샘플 원고의 tags 칸은 v1 형식이라 읽기만 하고 쓰지 않는다(태그는 v2에서 없앰)
         problems.save(problem);
 
         if (item.figures() != null) {

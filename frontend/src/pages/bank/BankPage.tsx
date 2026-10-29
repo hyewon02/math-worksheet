@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, ApiError, query } from '../../api/client'
 import { GRADES } from '../../api/types'
-import type { Page, ProblemType, ProblemView } from '../../api/types'
+import type { Page, ProblemType, ProblemView, QualityStatus } from '../../api/types'
 import { renderMarkdown } from '../../preview/render'
 import { addProblem, contains } from '../compose/draft'
 import { useDraft } from '../compose/useDraft'
@@ -10,21 +10,22 @@ import { useDraft } from '../compose/useDraft'
 const CIRCLED = ['①', '②', '③', '④', '⑤']
 const TYPE_LABEL: Record<ProblemType, string> = { CHOICE: '객관식', SHORT: '단답형', ESSAY: '서술형' }
 const PAGE_SIZE = 20
+const STATUS_LABEL: Record<QualityStatus, string> = { NORMAL: '정상', CHECK: '확인 필요', EXCLUDED: '제외' }
 
 interface Filter {
   textbook: string
   grade: string
   type: string
-  tag: string
+  status: string
   answerMissing: boolean
   q: string
 }
 
-const EMPTY: Filter = { textbook: '', grade: '', type: '', tag: '', answerMissing: false, q: '' }
+const EMPTY: Filter = { textbook: '', grade: '', type: '', status: '', answerMissing: false, q: '' }
 
 /**
- * 문제은행(설계서 7장): 교재·학년·유형·태그·정답 미입력 필터, 본문 검색, 등록 시간순.
- * 카드는 문제지처럼 그리고, 담기·원본 보기·복제해서 변형·정답 바로 고치기를 둔다.
+ * 문제은행(설계서 7장): 교재·학년·유형·품질 상태·정답 미입력 필터, 본문 검색, 등록 시간순.
+ * 카드는 문제지처럼 그리고, 담기·정답 바로 고치기·이상 없음·제외·다시 쓰기를 둔다(휴지통은 없다).
  */
 export default function BankPage() {
   const [filter, setFilter] = useState<Filter>(EMPTY)
@@ -94,7 +95,14 @@ export default function BankPage() {
             </option>
           ))}
         </select>
-        <input placeholder="태그" value={filter.tag} onChange={(e) => setFilter({ ...filter, tag: e.target.value })} />
+        <select value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value })}>
+          <option value="">정상·확인 필요</option>
+          {(Object.keys(STATUS_LABEL) as QualityStatus[]).map((s) => (
+            <option key={s} value={s}>
+              {STATUS_LABEL[s]}만
+            </option>
+          ))}
+        </select>
         <label>
           <input type="checkbox" checked={filter.answerMissing} onChange={(e) => setFilter({ ...filter, answerMissing: e.target.checked })} />
           정답 미입력만
@@ -159,10 +167,6 @@ export default function BankPage() {
   )
 }
 
-function isServerPc(): boolean {
-  return ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
-}
-
 function ProblemCard(p: {
   problem: ProblemView
   added: boolean
@@ -177,10 +181,9 @@ function ProblemCard(p: {
   const render = (text: string) => ({ __html: renderMarkdown(text, { figure }) })
   const [editing, setEditing] = useState(false)
 
-  const remove = async () => {
-    if (!window.confirm('이 문제를 휴지통으로 옮길까요? 30일 안에는 휴지통에서 되살릴 수 있습니다.')) return
+  const act = async (path: string) => {
     try {
-      await api.delete(`/api/problems/${pr.id}`)
+      await api.post(`/api/problems/${pr.id}/${path}`)
       p.onChanged()
     } catch (e) {
       p.onError((e as ApiError).message)
@@ -193,12 +196,9 @@ function ProblemCard(p: {
         <strong>{[pr.textbook, pr.page != null ? `${pr.page}쪽` : null, pr.originalNumber ? `${pr.originalNumber}번` : null].filter(Boolean).join(' ')}</strong>
         <span className="badge">{TYPE_LABEL[pr.type]}</span>
         {pr.originProblemId != null && <span className="badge">변형</span>}
-        {pr.tags.map((t) => (
-          <span key={t} className="chip">
-            {t}
-          </span>
-        ))}
+        {pr.qualityStatus !== 'NORMAL' && <span className={pr.qualityStatus === 'CHECK' ? 'badge warning' : 'badge'}>{STATUS_LABEL[pr.qualityStatus]}</span>}
       </header>
+      {pr.qualityReasons.length > 0 && <p className="warning-inline">{pr.qualityReasons.join(' · ')}</p>}
       <div className="sheet-column">
         {pr.group && <div className="group-stem rendered" dangerouslySetInnerHTML={render(pr.group.stemMarkdown)} />}
         <div className="rendered" dangerouslySetInnerHTML={render(pr.bodyMarkdown)} />
@@ -236,9 +236,12 @@ function ProblemCard(p: {
       <footer className="row">
         {p.added ? <button onClick={p.onRemove}>담기 취소</button> : <button className="primary" onClick={p.onAdd}>담기</button>}
         {/* 원본 보기·본문 고치기·복제해서 변형은 v2 문제 고치기 팝업(로드맵 4단계)과 함께 다시 붙인다 */}
-        {isServerPc() && (
-          <button className="danger" onClick={remove}>
-            삭제
+        {pr.qualityStatus === 'CHECK' && <button onClick={() => act('ok')}>이상 없음</button>}
+        {pr.qualityStatus === 'EXCLUDED' ? (
+          <button onClick={() => act('reuse')}>다시 쓰기</button>
+        ) : (
+          <button className="danger" onClick={() => act('exclude')}>
+            제외
           </button>
         )}
       </footer>

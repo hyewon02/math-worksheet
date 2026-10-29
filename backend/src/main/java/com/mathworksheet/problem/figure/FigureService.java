@@ -153,9 +153,7 @@ public class FigureService {
     }
 
     private Problem find(Long id, Long version) {
-        Problem p = problems.findById(id)
-                .filter(x -> x.getDeletedAt() == null)
-                .orElseThrow(() -> ApiException.notFound("문제를 찾을 수 없습니다. 삭제되었을 수 있습니다."));
+        Problem p = problems.findById(id).orElseThrow(() -> ApiException.notFound("문제를 찾을 수 없습니다."));
         if (!Objects.equals(p.getVersion(), version)) {
             throw ApiException.conflict();
         }

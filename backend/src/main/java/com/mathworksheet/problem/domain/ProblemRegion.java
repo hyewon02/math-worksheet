@@ -11,8 +11,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 /**
- * 문제가 차지하는 사진 영역(사진 픽셀, 왼쪽 위 기준). 2단 쪽이나 두 장에 걸친 문제는 여러 개다.
- * 검수 화면에서 원본 사진의 이 영역을 강조한다.
+ * 문제가 차지하는 원본 PDF 영역(설계서 6장): 책 파일 + 파일 안 쪽 + Mathpix 좌표(px, 왼쪽 위 기준).
+ * 쪽·단을 넘는 문제는 여러 개다. 원본 보기·출처 표시에 쓴다.
  */
 @Entity
 @Table(name = "problem_region")
@@ -26,8 +26,14 @@ public class ProblemRegion {
     @JoinColumn(name = "problem_id")
     private Problem problem;
 
-    @Column(name = "source_image_id", nullable = false)
-    private Long sourceImageId;
+    @Column(name = "book_file_id")
+    private Long bookFileId;
+
+    @Column(name = "file_page")
+    private Integer filePage;
+
+    @Column(name = "printed_page")
+    private Integer printedPage;
 
     @Column(nullable = false)
     private int x;
@@ -47,9 +53,12 @@ public class ProblemRegion {
     protected ProblemRegion() {
     }
 
-    ProblemRegion(Problem problem, Long sourceImageId, int x, int y, int width, int height, int sortOrder) {
+    ProblemRegion(Problem problem, Long bookFileId, Integer filePage, Integer printedPage, int x, int y, int width,
+                  int height, int sortOrder) {
         this.problem = problem;
-        this.sourceImageId = sourceImageId;
+        this.bookFileId = bookFileId;
+        this.filePage = filePage;
+        this.printedPage = printedPage;
         this.x = x;
         this.y = y;
         this.width = width;
@@ -57,8 +66,16 @@ public class ProblemRegion {
         this.sortOrder = sortOrder;
     }
 
-    public Long getSourceImageId() {
-        return sourceImageId;
+    public Long getBookFileId() {
+        return bookFileId;
+    }
+
+    public Integer getFilePage() {
+        return filePage;
+    }
+
+    public Integer getPrintedPage() {
+        return printedPage;
     }
 
     public int getX() {

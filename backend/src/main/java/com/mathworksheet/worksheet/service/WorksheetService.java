@@ -153,17 +153,17 @@ public class WorksheetService {
         worksheet.arrange(ordered, spaces);
     }
 
-    /** 새로 담을 수 있는 것은 문제은행에 있는(검수 완료, 휴지통 아님) 문제뿐이다 */
+    /** 새로 담을 수 있는 것은 제외하지 않은 문제뿐이다 */
     private Map<Long, Problem> bankProblems(List<Long> ids) {
         if (ids.stream().anyMatch(java.util.Objects::isNull)) {
             throw ApiException.badRequest("담을 문제를 골라 주세요.");
         }
         Map<Long, Problem> found = problems.findAllById(ids).stream()
-                .filter(Problem::isInBank)
+                .filter(Problem::isUsable)
                 .collect(Collectors.toMap(Problem::getId, Function.identity()));
         for (Long id : ids) {
             if (!found.containsKey(id)) {
-                throw ApiException.badRequest("문제은행에 없는 문제입니다: " + id);
+                throw ApiException.badRequest("문제은행에 없는 문제입니다(없거나 제외함): " + id);
             }
         }
         return found;
@@ -177,7 +177,7 @@ public class WorksheetService {
 
     private boolean isOutdated(WorksheetItem item, Map<Long, Problem> current) {
         Problem problem = current.get(item.getProblemId());
-        return problem != null && problem.getDeletedAt() == null && snapshots.isOutdated(item.getSnapshot(), problem);
+        return problem != null && snapshots.isOutdated(item.getSnapshot(), problem);
     }
 
     private WorksheetView view(Worksheet w) {
@@ -186,7 +186,8 @@ public class WorksheetService {
         int number = 1;
         for (WorksheetItem item : w.getItems()) {
             Problem problem = current.get(item.getProblemId());
-            boolean deleted = problem == null || problem.getDeletedAt() != null;
+            // 화면의 "문제은행에서 빠짐" 표시: 문제가 없거나 제외됨(스냅샷으로 그대로 다시 만들 수 있다)
+            boolean deleted = problem == null || !problem.isUsable();
             items.add(new ItemView(item.getId(), number++, item.getProblemId(), item.getSpaceSize(),
                     isOutdated(item, current), deleted, item.getSnapshot()));
         }

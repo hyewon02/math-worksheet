@@ -3,7 +3,6 @@ package com.mathworksheet.problem.controller;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -14,7 +13,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,9 +27,8 @@ import com.mathworksheet.common.ApiException;
 import com.mathworksheet.common.LocalOnly;
 import com.mathworksheet.common.PageResponse;
 import com.mathworksheet.problem.domain.ProblemType;
-import com.mathworksheet.problem.domain.Tag;
+import com.mathworksheet.problem.domain.QualityStatus;
 import com.mathworksheet.problem.repository.FigureRepository;
-import com.mathworksheet.problem.repository.TagRepository;
 import com.mathworksheet.problem.service.ProblemDtos.AnswerUpdate;
 import com.mathworksheet.problem.service.ProblemDtos.ProblemView;
 import com.mathworksheet.problem.service.ProblemDtos.SearchCondition;
@@ -49,29 +46,30 @@ public class ProblemController {
     private final ProblemService service;
     private final FigureRepository figures;
     private final ImageStorage images;
-    private final TagRepository tags;
     private final ProblemLifecycleService lifecycle;
 
-    public ProblemController(ProblemService service, FigureRepository figures, ImageStorage images, TagRepository tags,
+    public ProblemController(ProblemService service, FigureRepository figures, ImageStorage images,
                              ProblemLifecycleService lifecycle) {
         this.service = service;
         this.figures = figures;
         this.images = images;
-        this.tags = tags;
         this.lifecycle = lifecycle;
     }
 
-    /** 문제은행 목록. 예: /api/problems?textbook=쎈&type=CHOICE&q=등비수열&page=0&size=20 */
+    /**
+     * 문제은행 목록. 예: /api/problems?textbook=쎈&type=CHOICE&q=등비수열&page=0&size=20.
+     * status가 없으면 제외한 문제를 뺀 원본 문제(정상·확인 필요), 있으면 그 상태만
+     */
     @GetMapping("/problems")
     public PageResponse<ProblemView> search(@RequestParam(required = false) String textbook,
                                             @RequestParam(required = false) String grade,
                                             @RequestParam(required = false) ProblemType type,
-                                            @RequestParam(required = false) String tag,
+                                            @RequestParam(required = false) QualityStatus status,
                                             @RequestParam(required = false) Boolean answerMissing,
                                             @RequestParam(required = false) String q,
                                             @RequestParam(defaultValue = "0") int page,
                                             @RequestParam(defaultValue = "20") int size) {
-        return service.search(new SearchCondition(textbook, grade, type, tag, answerMissing, q), page, size);
+        return service.search(new SearchCondition(textbook, grade, type, status, answerMissing, q), page, size);
     }
 
     @GetMapping("/problems/{id}")
@@ -91,47 +89,25 @@ public class ProblemController {
         return Map.of("id", lifecycle.variant(id));
     }
 
-    /** 휴지통으로(서버 PC 전용, 설계서 10장) */
-    @DeleteMapping("/problems/{id}")
+    /** 제외: 시험지에 쓰지 않는다(휴지통 대신, 설계서 14장) */
+    @PostMapping("/problems/{id}/exclude")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable Long id, HttpServletRequest http) {
-        LocalOnly.require(http, "문제 삭제");
-        lifecycle.moveToTrash(id);
+    public void exclude(@PathVariable Long id) {
+        lifecycle.exclude(id);
     }
 
-    @PostMapping("/problems/{id}/restore")
+    /** 다시 쓰기: 제외를 되돌린다 */
+    @PostMapping("/problems/{id}/reuse")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void restore(@PathVariable Long id, HttpServletRequest http) {
-        LocalOnly.require(http, "휴지통 복구");
-        lifecycle.restore(id);
+    public void reuse(@PathVariable Long id) {
+        lifecycle.reuse(id);
     }
 
-    /**
-     * 휴지통 한 줄.
-     *
-     * @param purgeAt 이 날 이후 실제로 지워짐
-     */
-    public record TrashItem(Long id, String textbook, String originalNumber, String preview, LocalDateTime deletedAt,
-                            LocalDateTime purgeAt) {
-    }
-
-    @GetMapping("/trash")
-    public List<TrashItem> trash(HttpServletRequest http) {
-        LocalOnly.require(http, "휴지통");
-        return lifecycle.trash().stream().map(p -> new TrashItem(p.getId(), p.getTextbook(), p.getOriginalNumber(),
-                preview(p.getBodyMarkdown()), p.getDeletedAt(), p.getDeletedAt().plusDays(30))).toList();
-    }
-
-    private static String preview(String body) {
-        String oneLine = body.replace('\n', ' ');
-        return oneLine.length() <= 60 ? oneLine : oneLine.substring(0, 60) + "…";
-    }
-
-    /** 태그 자동완성(설계서 5장 4단계: 이전 태그를 자동완성) */
-    @GetMapping("/tags")
-    @Transactional(readOnly = true)
-    public List<String> tags(@RequestParam(defaultValue = "") String q) {
-        return tags.findTop20ByNameContainingOrderByNameAsc(q.strip()).stream().map(Tag::getName).toList();
+    /** 이상 없음: 확인 필요 표시를 없앤다 */
+    @PostMapping("/problems/{id}/ok")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void markNormal(@PathVariable Long id) {
+        lifecycle.markNormal(id);
     }
 
     /** 문제 카드·미리보기에 쓰는 그림 */

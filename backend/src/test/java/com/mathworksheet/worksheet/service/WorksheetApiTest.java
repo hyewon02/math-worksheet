@@ -136,7 +136,9 @@ class WorksheetApiTest {
 
     @Test
     void 문제은행에_없는_문제나_같은_문제를_두_번_담을_수_없다() throws Exception {
-        Problem reviewing = problems.save(new Problem(ProblemType.SHORT, "검수 중", "교재", "고1", 1, "1"));
+        Problem reviewing = new Problem(ProblemType.SHORT, "제외한 문제", "교재", "고1", 1, "1");
+        reviewing.exclude();
+        problems.save(reviewing);
 
         mvc.perform(post("/api/worksheets").contentType(MediaType.APPLICATION_JSON)
                         .content(request("x", List.of(reviewing.getId()), null)))

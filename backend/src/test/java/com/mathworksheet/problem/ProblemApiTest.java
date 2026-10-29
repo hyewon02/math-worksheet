@@ -43,12 +43,14 @@ class ProblemApiTest {
     @BeforeEach
     void setUp() {
         ids = importer.importClasspath(SampleProblemImporter.SAMPLE_01);
-        // 검수 중인 문제는 문제은행에 보이면 안 된다
-        problems.save(new Problem(ProblemType.SHORT, "검수 중인 최솟값 문제", "샘플 교재", "고1", 1, "1"));
+        // 제외한 문제는 문제은행에 보이면 안 된다(v1의 "검수 중" 대신 v2의 "제외")
+        Problem excluded = new Problem(ProblemType.SHORT, "제외한 최솟값 문제", "샘플 교재", "고1", 1, "1");
+        excluded.exclude();
+        problems.save(excluded);
     }
 
     @Test
-    void 검수_완료된_문제만_최근_등록_순으로_보인다() throws Exception {
+    void 제외하지_않은_문제만_최근_등록_순으로_보인다() throws Exception {
         mvc.perform(get("/api/problems").param("size", "100"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(12))
@@ -56,9 +58,8 @@ class ProblemApiTest {
     }
 
     @Test
-    void 유형_태그_정답_미입력으로_거른다() throws Exception {
+    void 유형_정답_미입력으로_거른다() throws Exception {
         mvc.perform(get("/api/problems").param("type", "SHORT")).andExpect(jsonPath("$.totalElements").value(3));
-        mvc.perform(get("/api/problems").param("tag", "합성함수")).andExpect(jsonPath("$.totalElements").value(2));
         mvc.perform(get("/api/problems").param("answerMissing", "true"))
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.content[0].originalNumber").value("1203"));

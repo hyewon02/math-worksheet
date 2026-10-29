@@ -78,6 +78,7 @@ table.list th, table.list td { border-bottom: 1px solid #d8dee4; padding: 6px 8p
 .dialog-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); display: flex; align-items: center; justify-content: center; z-index: 50; }
 .dialog { background: #fff; border-radius: 8px; padding: 18px 20px; width: min(560px, 92vw); max-height: 90vh; overflow: auto; }
 .badge { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #eaeef2; }
+.badge.warning { padding: 2px 8px; margin: 0; border-radius: 10px; }
 .badge-convert_error { background: #ffebe9; color: #a40e26; }
 .badge-on_hold { background: #fff8c5; }
 .badge-done { background: #dafbe1; }

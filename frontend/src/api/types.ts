@@ -29,7 +29,8 @@ export interface ProblemView {
   choices: ChoiceView[]
   answer: string | null
   answerStatus: 'ENTERED' | 'LATER'
-  tags: string[]
+  qualityStatus: QualityStatus
+  qualityReasons: string[]
   group: { id: number; stemMarkdown: string; figures: FigureView[] } | null
   groupOrder: number | null
   figures: FigureView[]
@@ -122,11 +123,5 @@ export interface GenerationResult {
   ready: boolean
 }
 
-export interface TrashItem {
-  id: number
-  textbook: string | null
-  originalNumber: string | null
-  preview: string
-  deletedAt: string
-  purgeAt: string
-}
+/** 정상 / 확인 필요(사유 목록) / 제외(시험지에 쓰지 않음) */
+export type QualityStatus = 'NORMAL' | 'CHECK' | 'EXCLUDED'

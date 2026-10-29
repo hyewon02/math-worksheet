@@ -5,7 +5,7 @@ import java.util.List;
 import com.mathworksheet.problem.domain.AnswerStatus;
 import com.mathworksheet.problem.domain.Problem;
 import com.mathworksheet.problem.domain.ProblemType;
-import com.mathworksheet.problem.domain.Tag;
+import com.mathworksheet.problem.domain.QualityStatus;
 
 import jakarta.validation.constraints.NotNull;
 
@@ -21,7 +21,7 @@ public final class ProblemDtos {
      * @param answerMissing true면 정답 미입력 문제만
      * @param q             본문 검색어. 띄어쓰기와 LaTeX 명령어는 무시한다
      */
-    public record SearchCondition(String textbook, String grade, ProblemType type, String tag,
+    public record SearchCondition(String textbook, String grade, ProblemType type, QualityStatus status,
                                   Boolean answerMissing, String q) {
     }
 
@@ -44,7 +44,7 @@ public final class ProblemDtos {
 
     public record ProblemView(Long id, Long version, ProblemType type, String textbook, String grade, Integer page,
                               String originalNumber, String bodyMarkdown, List<ChoiceView> choices, String answer,
-                              AnswerStatus answerStatus, List<String> tags, GroupView group, Integer groupOrder,
+                              AnswerStatus answerStatus, QualityStatus qualityStatus, List<String> qualityReasons, GroupView group, Integer groupOrder,
                               List<FigureView> figures, Long originProblemId) {
 
         public static ProblemView of(Problem p) {
@@ -55,7 +55,7 @@ public final class ProblemDtos {
                     p.getOriginalNumber(), p.getBodyMarkdown(),
                     p.getChoices().stream().map(c -> new ChoiceView(c.getNumber(), c.getContentMarkdown(), c.isImageType())).toList(),
                     p.getAnswer(), p.getAnswerStatus(),
-                    p.getTags().stream().map(Tag::getName).toList(),
+                    p.getQualityStatus(), p.qualityReasonList(),
                     group, p.getGroupOrder(),
                     p.getFigures().stream().map(f -> figure(f.getMarker(), f.getDisplayWidth())).toList(),
                     p.getOriginProblemId());
