@@ -1,4 +1,4 @@
-import type { ProblemView, SpaceSize, WorksheetView } from '../../api/types'
+import type { ProblemView, SelectRequest, SpaceSize, WorksheetView } from '../../api/types'
 
 /**
  * 문제지 만들기 초안(담은 문제 목록). 문제은행 화면과 문제지 만들기 화면을 오가도 남도록 이 브라우저에 저장한다
@@ -27,6 +27,10 @@ export interface ComposeDraft {
   date: string
   templateId: number | null
   items: DraftItem[]
+  /** 자동으로 고른 조건(바꾸기에 같은 범위를 쓴다). 문제은행에서 직접 담았으면 없음 */
+  selection?: SelectRequest | null
+  /** 범위 안에서 단순 문제라 뺀 문제("뺀 문제 보기") */
+  simpleIds?: number[]
 }
 
 const KEY = 'math-worksheet.compose-draft'
@@ -77,6 +81,28 @@ export function addProblem(d: ComposeDraft, p: ProblemView): ComposeDraft {
   if (lastOfGroup >= 0) items.splice(lastOfGroup + 1, 0, item)
   else items.push(item)
   return { ...d, items }
+}
+
+function itemOf(p: ProblemView): DraftItem {
+  return { problemId: p.id, space: 'NORMAL', label: labelOf(p), preview: p.bodyMarkdown, groupId: p.group?.id ?? null }
+}
+
+/**
+ * 자동으로 고른 문제로 목록을 바꾼다(고른 순서 그대로). 제목·날짜·형식·저장된 문제지 연결은 둔다.
+ * 저장된 문제지의 문항은 새 문제로 바뀌므로 문항 id를 남기지 않는다.
+ */
+export function replaceWithSelection(d: ComposeDraft, problems: ProblemView[], selection: SelectRequest, simpleIds: number[]): ComposeDraft {
+  return { ...d, items: problems.map(itemOf), selection, simpleIds }
+}
+
+/** 다른 문제로 바꾸기: 그 자리에 새 문제(풀이 공간은 그대로) */
+export function replaceAt(d: ComposeDraft, index: number, p: ProblemView): ComposeDraft {
+  return { ...d, items: d.items.map((it, i) => (i === index ? { ...itemOf(p), space: it.space } : it)) }
+}
+
+/** 고친 문제의 목록 글자를 새 내용으로 */
+export function refreshPreview(d: ComposeDraft, p: ProblemView): ComposeDraft {
+  return { ...d, items: d.items.map((it) => (it.problemId === p.id ? { ...it, preview: p.bodyMarkdown, label: labelOf(p) } : it)) }
 }
 
 export function removeAt(d: ComposeDraft, index: number): ComposeDraft {

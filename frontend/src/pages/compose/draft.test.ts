@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ProblemView } from '../../api/types'
-import { addProblem, emptyDraft, move, numbers, splitGroups, toRequest } from './draft'
+import { addProblem, emptyDraft, move, numbers, replaceAt, replaceWithSelection, setSpace, splitGroups, toRequest } from './draft'
 
 const problem = (id: number, groupId: number | null = null): ProblemView => ({
   id,
@@ -54,6 +54,19 @@ describe('문제지 만들기 초안', () => {
     d = move(d, 2, 1)
     expect(d.items.map((i) => i.problemId)).toEqual([1, 3, 2])
     expect(splitGroups(d)).toEqual([7])
+  })
+
+  it('자동으로 고른 문제로 바꾸면 고른 순서대로 들어가고 조건이 남는다. 바꾸기는 그 자리에 풀이 공간을 유지한다', () => {
+    const selection = { mode: 'AUTO' as const, baseBookId: 1, unitIds: [2], bookIds: [1], count: 3, types: null, difficulty: null, bookCounts: null, seed: null }
+    let d = { ...addProblem(emptyDraft(), problem(9)), title: '중간고사' }
+    d = replaceWithSelection(d, [problem(3), problem(1), problem(2)], selection, [7])
+    expect(d.items.map((i) => i.problemId)).toEqual([3, 1, 2])
+    expect(d.title).toBe('중간고사')
+    expect(d.selection).toEqual(selection)
+    expect(d.simpleIds).toEqual([7])
+    d = setSpace(d, 1, 'LARGE')
+    d = replaceAt(d, 1, problem(5))
+    expect(d.items[1]).toMatchObject({ problemId: 5, space: 'LARGE' })
   })
 
   it('저장 요청은 이미 담긴 문항은 itemId로, 새 문제는 problemId로 보낸다', () => {

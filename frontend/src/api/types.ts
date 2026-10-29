@@ -141,3 +141,32 @@ export interface GenerationResult {
 
 /** 정상 / 확인 필요(사유 목록) / 제외(시험지에 쓰지 않음) */
 export type QualityStatus = 'NORMAL' | 'CHECK' | 'EXCLUDED'
+
+/** 시험지 만들기 방식. 유형 변형 연습지는 5단계 */
+export type ComposeMode = 'AUTO' | 'UNIT_ALL'
+
+/** 문제 고르기 조건(POST /api/compose/select). 바꾸기도 같은 조건으로 찾는다 */
+export interface SelectRequest {
+  mode: ComposeMode
+  baseBookId: number | null
+  unitIds: number[]
+  bookIds: number[]
+  count: number | null
+  types: ProblemType[] | null
+  difficulty: Record<string, number> | null
+  bookCounts: Record<string, number> | null
+  seed: number | null
+}
+
+export interface SelectResult {
+  problemIds: number[]
+  candidates: number
+  warnings: string[]
+  /** 범위 안에서 단순 문제라 뺀 문제 */
+  simpleIds: number[]
+}
+
+export interface Swapped {
+  id: number | null
+  note: string | null
+}

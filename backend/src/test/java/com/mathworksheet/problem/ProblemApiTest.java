@@ -73,6 +73,15 @@ class ProblemApiTest {
     }
 
     @Test
+    void 여러_문제를_요청한_순서대로_한_번에_불러온다() throws Exception {
+        mvc.perform(get("/api/problems/batch").param("ids", ids.get(3) + "," + ids.get(0) + ",999999"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].id").value(ids.get(3)))
+                .andExpect(jsonPath("$[1].id").value(ids.get(0)));
+    }
+
+    @Test
     void 쪽_단위로_나눠_보여준다() throws Exception {
         mvc.perform(get("/api/problems").param("size", "5").param("page", "2"))
                 .andExpect(jsonPath("$.content", hasSize(2)))

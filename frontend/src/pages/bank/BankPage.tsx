@@ -4,7 +4,7 @@ import { api, ApiError, query } from '../../api/client'
 import { GRADES } from '../../api/types'
 import type { Page, ProblemType, ProblemView, QualityStatus } from '../../api/types'
 import ProblemEditDialog from '../../components/edit/ProblemEditDialog'
-import { renderMarkdown } from '../../preview/render'
+import { answerForDisplay, renderMarkdown } from '../../preview/render'
 import { addProblem, contains } from '../compose/draft'
 import { useDraft } from '../compose/useDraft'
 
@@ -166,11 +166,6 @@ export default function BankPage() {
 
     </div>
   )
-}
-
-/** 정답지에서 수식 표시(\( \)) 없이 뽑힌 수식 답(360^{\circ})은 화면에서만 수식으로 그린다. 저장 글자는 그대로 */
-export function answerForDisplay(answer: string): string {
-  return answer.includes('\\(') || !/[\\^_{}]/.test(answer) ? answer : `\\(${answer}\\)`
 }
 
 function ProblemCard(p: {

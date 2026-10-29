@@ -49,6 +49,19 @@ public class ProblemService {
         return ProblemView.of(find(id));
     }
 
+    static final int MAX_BATCH = 200;
+
+    /** 요청한 순서대로 */
+    @Transactional(readOnly = true)
+    public List<ProblemView> batch(List<Long> ids) {
+        if (ids.size() > MAX_BATCH) {
+            throw ApiException.badRequest("한 번에 " + MAX_BATCH + "문제까지 불러올 수 있습니다.");
+        }
+        java.util.Map<Long, Problem> found = new java.util.HashMap<>();
+        problems.findAllById(ids).forEach(p -> found.put(p.getId(), p));
+        return ids.stream().map(found::get).filter(Objects::nonNull).map(ProblemView::of).toList();
+    }
+
     /** 정답만 고치는 경우는 시험 변환을 거치지 않는다(설계서 5장). version이 바뀌어 담긴 문제지에 "수정됨"이 뜬다 */
     @Transactional
     public ProblemView updateAnswer(Long id, AnswerUpdate request) {

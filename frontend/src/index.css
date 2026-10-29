@@ -214,3 +214,30 @@ button.answer.active { background: #0969da; color: #fff; border-color: #0969da; 
 .choice-editor { display: flex; flex-direction: column; gap: 4px; }
 .summary-line { font-size: 0.9em; color: #444; }
 @media (max-width: 900px) { .edit-columns { grid-template-columns: 1fr; } }
+
+/* 시험지 만들기: 문제 고르기와 미리보기 */
+.select-panel h2 { margin: 0 0 6px; font-size: 1.1em; }
+.select-panel label { display: inline-flex; align-items: center; gap: 4px; }
+.select-panel label.disabled { color: #8c959f; }
+.select-panel input[type='number'] { width: 4.5em; }
+.select-panel input.narrow { width: 3.5em; }
+.select-units { margin: 6px 0; }
+.compose-item { align-items: flex-start; }
+.compose-item.needs-check { border: 2px solid #d4a72c; background: #fffbea; }
+.preview-card .sheet-column { max-width: 560px; }
+.preview-card .badges { margin: 2px 0; }
+.item-actions button { font-size: 0.9em; }
+.badge.level-하 { background: #dafbe1; }
+.badge.level-중 { background: #ddf4ff; }
+.badge.level-상 { background: #ffebe9; }
+.difficulty-band .band { display: flex; height: 26px; border-radius: 4px; overflow: hidden; border: 1px solid #d0d7de; }
+.band-part { display: flex; align-items: center; justify-content: center; font-size: 0.85em; white-space: nowrap; }
+.band-part.level-하 { background: #dafbe1; }
+.band-part.level-중 { background: #ddf4ff; }
+.band-part.level-상 { background: #ffebe9; }
+.level-table { border-collapse: collapse; margin-top: 6px; font-size: 0.85em; display: block; overflow-x: auto; max-width: 100%; }
+.level-table th, .level-table td { border: 1px solid #d0d7de; padding: 2px 6px; text-align: center; }
+.level-table td.level-하 { background: #dafbe1; }
+.level-table td.level-중 { background: #ddf4ff; }
+.level-table td.level-상 { background: #ffebe9; }
+.simple-row { border-top: 1px solid #eaeef2; padding-top: 4px; }

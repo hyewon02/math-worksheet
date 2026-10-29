@@ -1,10 +1,27 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, ApiError } from '../../api/client'
-import type { GenerationResult, SpaceSize, TemplateView, WorksheetView } from '../../api/types'
+import type { GenerationResult, ProblemView, SpaceSize, Swapped, TemplateView, WorksheetView } from '../../api/types'
+import ProblemEditDialog from '../../components/edit/ProblemEditDialog'
 import { renderMarkdown } from '../../preview/render'
 import { findTables, MAX_TABLE_COLUMNS } from '../../preview/tables'
-import { emptyDraft, fromWorksheet, move, numbers, removeAt, setSpace, splitGroups, toRequest } from './draft'
+import DifficultyBand from './DifficultyBand'
+import {
+  addProblem,
+  emptyDraft,
+  fromWorksheet,
+  move,
+  numbers,
+  refreshPreview,
+  removeAt,
+  replaceAt,
+  replaceWithSelection,
+  setSpace,
+  splitGroups,
+  toRequest,
+} from './draft'
+import PreviewCard from './PreviewCard'
+import SelectPanel from './SelectPanel'
 import { useDraft } from './useDraft'
 
 const SPACES: { value: SpaceSize; label: string }[] = [
@@ -13,7 +30,7 @@ const SPACES: { value: SpaceSize; label: string }[] = [
   { value: 'LARGE', label: '크게' },
 ]
 
-/** 목록 미리보기는 그림을 숨긴다(두 줄만 보임). 그림 정보만 넘겨 "그림 없음" 표시가 뜨지 않게 한다 */
+/** 뺀 문제 목록은 두 줄만 보인다. 그림 정보만 넘겨 "그림 없음" 표시가 뜨지 않게 한다 */
 const previewFigure = (marker: string) => ({ url: `/api/figures/${marker}`, displayWidth: 30 })
 
 function today(): string {
@@ -22,7 +39,8 @@ function today(): string {
 }
 
 /**
- * 문제지 만들기(설계서 7장): 담은 문제의 순서(끌어서 바꾸면 번호 자동), 빼기, 문제별 풀이 공간, 제목·날짜·형식,
+ * 문제지 만들기(설계서 7장): 문제 고르기(자동 선택·단원 전체) → 미리보기(확인 필요 강조, 바꾸기·고치기·이상 없음·제외,
+ * 띠 그래프·번호별 난이도 표) → 담은 문제의 순서(끌어서 바꾸면 번호 자동), 빼기, 문제별 풀이 공간, 제목·날짜·형식,
  * 내려받기(문제지만 / 정답지만 / 둘 다). 만든 Word를 다시 읽어 원고와 비교하고, 다르면 차이를 보여준 뒤
  * "확인했음, 내려받기"를 받는다(시험 직전에 막지 않음, 설계서 13장).
  */
@@ -36,6 +54,25 @@ export default function ComposePage() {
   const [result, setResult] = useState<GenerationResult | null>(null)
   const [accepted, setAccepted] = useState(false)
   const [params, setParams] = useSearchParams()
+  /** 미리보기에 쓰는 문제 내용(문제 id → 지금 문제은행의 내용) */
+  const [views, setViews] = useState<Record<number, ProblemView>>({})
+  const [notices, setNotices] = useState<string[]>([])
+  const [editing, setEditing] = useState<ProblemView | null>(null)
+  const [simpleViews, setSimpleViews] = useState<ProblemView[] | null>(null)
+
+  const ids = draft.items.map((i) => i.problemId).filter((id): id is number => id != null)
+  const missing = ids.filter((id) => !views[id])
+  useEffect(() => {
+    if (missing.length === 0) return
+    api
+      .get<ProblemView[]>(`/api/problems/batch?ids=${missing.slice(0, 200).join(',')}`)
+      .then((list) => setViews((v) => ({ ...v, ...Object.fromEntries(list.map((p) => [p.id, p])) })))
+      .catch((e) => setError((e as ApiError).message))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [missing.join(',')])
+
+  const remember = (p: ProblemView) => setViews((v) => ({ ...v, [p.id]: p }))
+  const viewOf = (problemId: number | null) => (problemId == null ? undefined : views[problemId])
 
   // /compose?worksheet=번호: 저장된 문제지를 열어 고친다
   useEffect(() => {
@@ -118,6 +155,47 @@ export default function ComposePage() {
     }
   }
 
+  /** 다른 문제로 바꾸기: 고른 조건(범위)에서 같은 단원·유형·난이도·형식부터 */
+  const swap = async (index: number) => {
+    const it = draft.items[index]
+    if (!draft.selection || it.problemId == null) return
+    try {
+      const r = await api.post<Swapped>('/api/compose/swap', { scope: draft.selection, problemId: it.problemId, inSheet: ids })
+      if (r.id == null) {
+        setNotices([`${index + 1}번: ${r.note ?? '바꿀 문제가 없습니다.'}`])
+        return
+      }
+      const p = await api.get<ProblemView>(`/api/problems/${r.id}`)
+      remember(p)
+      change(replaceAt(draft, index, p))
+      setNotices(r.note ? [`${index + 1}번: ${r.note}`] : [])
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  /** 이상 없음(확인 필요 해제) / 제외(문제은행에서도 쓰지 않음, 시험지에서 뺀다) */
+  const act = async (index: number, path: 'ok' | 'exclude') => {
+    const id = draft.items[index].problemId
+    if (id == null) return
+    if (path === 'exclude' && !window.confirm('이 문제를 제외할까요? 다음 시험지부터도 쓰지 않습니다(문제은행의 다시 쓰기로 되돌릴 수 있음).')) return
+    try {
+      await api.post(`/api/problems/${id}/${path}`)
+      if (path === 'exclude') {
+        change(removeAt(draft, index))
+        setNotices([`${index + 1}번 문제를 제외하고 시험지에서 뺐습니다.`])
+      }
+      remember(await api.get<ProblemView>(`/api/problems/${id}`))
+    } catch (e) {
+      fail(e)
+    }
+  }
+
+  const showSimple = async () => {
+    const list = draft.simpleIds ?? []
+    setSimpleViews(list.length ? await api.get<ProblemView[]>(`/api/problems/batch?ids=${list.slice(0, 200).join(',')}`) : [])
+  }
+
   const reload = async () => {
     if (!draft.worksheetId) return
     change(fromWorksheet(await api.get<WorksheetView>(`/api/worksheets/${draft.worksheetId}`)))
@@ -132,6 +210,8 @@ export default function ComposePage() {
     .map((it, i) => ({ n: nums[i]?.number, cols: Math.max(0, ...findTables(it.preview).map((t) => t.columns)) }))
     .filter((x) => x.cols > MAX_TABLE_COLUMNS)
   const ready = draft.items.length > 0 && draft.title.trim() !== '' && draft.templateId != null
+  const isCheck = (problemId: number | null) => viewOf(problemId)?.qualityStatus === 'CHECK'
+  const checkCount = draft.items.filter((it) => isCheck(it.problemId)).length
 
   return (
     <div className="page compose-page">
@@ -170,6 +250,30 @@ export default function ComposePage() {
         </label>
       </section>
 
+      <SelectPanel
+        hasItems={draft.items.length > 0}
+        onPicked={(problems, request, simpleIds, warnings) => {
+          problems.forEach(remember)
+          change(replaceWithSelection(draft, problems, request, simpleIds))
+          setNotices(warnings)
+          setSimpleViews(null)
+        }}
+      />
+
+      {notices.length > 0 && (
+        <div className="notice">
+          {notices.map((n, i) => (
+            <div key={i}>{n}</div>
+          ))}
+        </div>
+      )}
+      {checkCount > 0 && (
+        <p className="warning-inline">
+          확인 필요 {checkCount}문제(노란 테두리): 내용을 보고 고치거나 ‘이상 없음’을 눌러 주세요. 그대로 두어도 만들 수 있습니다.
+        </p>
+      )}
+      <DifficultyBand levels={draft.items.map((it) => viewOf(it.problemId)?.difficulty)} />
+
       {error && (
         <div className="error">
           {error} {conflict && <button onClick={reload}>최신 내용 불러오기</button>}
@@ -177,8 +281,7 @@ export default function ComposePage() {
       )}
       {wideTables.length > 0 && (
         <div className="warning">
-          열이 많은 표가 있는 문제: {wideTables.map((w) => `${w.n}번(${w.cols}열)`).join(', ')}. 문제지 한 단에 들어가지 않을 수 있습니다. 검수
-          화면에서 ‘표를 그림으로’를 고려해 주세요.
+          열이 많은 표가 있는 문제: {wideTables.map((w) => `${w.n}번(${w.cols}열)`).join(', ')}. 문제지 한 단에 들어가지 않을 수 있습니다.
         </div>
       )}
       {broken.length > 0 && <div className="warning">같은 묶음의 문제가 떨어져 있습니다. 공통 지문이 두 번 나가니 이어 붙여 주세요.</div>}
@@ -198,7 +301,7 @@ export default function ComposePage() {
           {draft.items.map((it, i) => (
             <li
               key={`${it.itemId ?? 'p'}-${it.problemId}-${i}`}
-              className={dragFrom === i ? 'compose-item dragging' : 'compose-item'}
+              className={['compose-item', dragFrom === i ? 'dragging' : '', isCheck(it.problemId) ? 'needs-check' : ''].join(' ')}
               draggable
               onDragStart={() => setDragFrom(i)}
               onDragOver={(e) => e.preventDefault()}
@@ -214,8 +317,22 @@ export default function ComposePage() {
               <strong className="number">{nums[i].number}.</strong>
               {nums[i].groupRange && <span className="badge">묶음 {nums[i].groupRange}</span>}
               <div className="grow">
-                <div>{it.label}</div>
-                <div className="rendered compose-preview" dangerouslySetInnerHTML={{ __html: renderMarkdown(it.preview, { figure: previewFigure }) }} />
+                <div className="help">{it.label}</div>
+                <PreviewCard problem={viewOf(it.problemId)} fallback={it.preview} />
+                {it.problemId != null && (
+                  <div className="row item-actions">
+                    {draft.selection && (
+                      <button onClick={() => swap(i)} title="같은 단원·유형·난이도에서 다른 문제로">
+                        다른 문제로 바꾸기
+                      </button>
+                    )}
+                    {viewOf(it.problemId) && <button onClick={() => setEditing(viewOf(it.problemId)!)}>고치기</button>}
+                    {isCheck(it.problemId) && <button onClick={() => act(i, 'ok')}>이상 없음</button>}
+                    <button className="danger" onClick={() => act(i, 'exclude')} title="나쁜 문제: 문제은행에서도 쓰지 않음">
+                      제외
+                    </button>
+                  </div>
+                )}
               </div>
               {it.outdated && (
                 <button onClick={() => refresh(it.itemId)} title="문제은행에서 수정된 내용으로 바꿉니다">
@@ -236,12 +353,32 @@ export default function ComposePage() {
               <button onClick={() => change(move(draft, i, i + 1))} disabled={i === draft.items.length - 1} title="아래로">
                 ▼
               </button>
-              <button className="danger" onClick={() => change(removeAt(draft, i))}>
+              <button onClick={() => change(removeAt(draft, i))} title="이 시험지에서만 뺍니다">
                 빼기
               </button>
             </li>
           ))}
         </ol>
+      )}
+
+      {(draft.simpleIds?.length ?? 0) > 0 && (
+        <details className="card" onToggle={(e) => e.currentTarget.open && simpleViews == null && showSimple()}>
+          <summary>뺀 문제 보기: 단순 문제 {draft.simpleIds!.length}개(O/X·용어 빈칸 등)</summary>
+          {simpleViews?.map((p) => (
+            <div key={p.id} className="row simple-row">
+              <div className="grow rendered compose-preview" dangerouslySetInnerHTML={{ __html: renderMarkdown(p.bodyMarkdown, { figure: previewFigure }) }} />
+              <button
+                disabled={draft.items.some((x) => x.problemId === p.id)}
+                onClick={() => {
+                  remember(p)
+                  change(addProblem(draft, p))
+                }}
+              >
+                넣기
+              </button>
+            </div>
+          ))}
+        </details>
       )}
 
       <div className="row">
@@ -254,6 +391,16 @@ export default function ComposePage() {
         {!ready && draft.items.length > 0 && <span className="help">제목을 입력해 주세요.</span>}
       </div>
 
+      {editing && (
+        <ProblemEditDialog
+          problem={editing}
+          onSaved={(r) => {
+            remember(r.problem)
+            change(refreshPreview(draft, r.problem))
+          }}
+          onClose={() => setEditing(null)}
+        />
+      )}
       {result && <GenerationPanel result={result} accepted={accepted} onAccept={() => setAccepted(true)} />}
     </div>
   )

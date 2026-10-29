@@ -78,6 +78,12 @@ public class ProblemController {
         return service.search(new SearchCondition(textbook, grade, type, status, answerMissing, q), page, size);
     }
 
+    /** 여러 문제를 한 번에(시험지 미리보기). 예: /api/problems/batch?ids=3,5,8. 없는 id는 빠진다 */
+    @GetMapping("/problems/batch")
+    public List<ProblemView> batch(@RequestParam List<Long> ids) {
+        return service.batch(ids);
+    }
+
     @GetMapping("/problems/{id}")
     public ProblemView get(@PathVariable Long id) {
         return service.get(id);

@@ -334,3 +334,8 @@ function join(lines: Span[]): Span {
   if (lines.length === 0) return { text: '', start: 0 }
   return { text: lines.map((l) => l.text).join('\n'), start: lines[0].start }
 }
+
+/** 정답지에서 수식 표시(\( \)) 없이 뽑힌 수식 답(360^{\circ})은 화면에서만 수식으로 그린다. 저장 글자는 그대로 */
+export function answerForDisplay(answer: string): string {
+  return answer.includes('\\(') || !/[\\^_{}]/.test(answer) ? answer : `\\(${answer}\\)`
+}
