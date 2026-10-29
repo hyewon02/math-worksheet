@@ -15,4 +15,7 @@ public interface ProblemRepository extends JpaRepository<Problem, Long>, JpaSpec
     long countByQualityStatus(QualityStatus status);
 
     List<Problem> findByOriginProblemId(Long originProblemId);
+
+    /** 책의 원본 문제(변형 제외) */
+    List<Problem> findByBookIdAndOriginProblemIdIsNull(Long bookId);
 }

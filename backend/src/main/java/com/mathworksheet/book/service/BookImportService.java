@@ -94,11 +94,13 @@ public class BookImportService {
     private final PdfConverter converter;
     private final AppPaths paths;
     private final AppProperties properties;
+    private final BookPages bookPages;
+    private final BookAnalyzer analyzer;
 
     public BookImportService(BookRepository books, BookFileRepository files, BookPageRepository pages, UnitRepository units,
                              UnitRangeRepository ranges, SectionRepository sections, PdfConversionRepository conversions,
                              PublisherRepository publishers, BookImportRepository imports, PdfConverter converter,
-                             AppPaths paths, AppProperties properties) {
+                             AppPaths paths, AppProperties properties, BookPages bookPages, BookAnalyzer analyzer) {
         this.books = books;
         this.files = files;
         this.pages = pages;
@@ -111,6 +113,8 @@ public class BookImportService {
         this.converter = converter;
         this.paths = paths;
         this.properties = properties;
+        this.bookPages = bookPages;
+        this.analyzer = analyzer;
     }
 
     // ---------- 올리기 ----------
@@ -324,7 +328,7 @@ public class BookImportService {
                         + missing.size() + "쪽");
             }
             job.setDetail("변환 중: " + file.getOriginalName() + " " + missing.size() + "쪽");
-            PdfConverter.Result result = converter.convert(pdfPath(file), missing);
+            PdfConverter.Result result = converter.convert(bookPages.pdf(file), missing);
             for (int p : missing) {
                 String page = result.pages().get(p);
                 if (page == null) {
@@ -345,15 +349,23 @@ public class BookImportService {
         Map<String, Section> byName = new LinkedHashMap<>();
         for (Unit u : units.findByBookIdOrderBySortOrderAsc(book.getId())) {
             PdfProblemSplitter.Result split = split(u, rules);
+            // 빼는 구역(활동·O/X 등)은 선생님이 뽑기로 바꿀 수 있게 행으로 둔다. 소단원 제목(LESSON)은 행으로 만들지 않는다
             for (PdfProblemSplitter.Section s : split.sections()) {
-                SectionKind kind = SectionKind.valueOf(s.kind().name());
-                Section row = byName.computeIfAbsent(SectionRules.key(s.name()), k -> sections.save(new Section(book.getId(),
-                        u.getId(), s.name(), kind, kind != SectionKind.ACTIVITY, null, null, 0, null)));
-                row.setProblemCount(row.getProblemCount() + s.problems());
+                if (s.kind() == SectionRules.Kind.ACTIVITY) {
+                    byName.computeIfAbsent(SectionRules.key(s.name()), k -> sections.save(new Section(book.getId(), u.getId(),
+                            s.name(), SectionKind.ACTIVITY, false, null, null, 0, null)));
+                }
             }
+            // 문제가 나온 구역: 나뉜 문제의 구역 이름으로 행을 만들고 문제 수·예시를 센다(본문 "문제 N"도 한 행)
             for (ExtractedProblem p : split.problems()) {
-                Section row = byName.get(SectionRules.key(p.section() == null ? "" : p.section()));
-                if (row != null && row.getExample() == null) {
+                String name = p.section() == null || p.section().isBlank() ? "본문 문제" : p.section();
+                Section row = byName.computeIfAbsent(SectionRules.key(name), k -> {
+                    SectionKind kind = SectionKind.valueOf(rules.kind(name).name());
+                    return sections.save(new Section(book.getId(), u.getId(), name, kind, kind != SectionKind.ACTIVITY, null, null,
+                            0, null));
+                });
+                row.setProblemCount(row.getProblemCount() + 1);
+                if (row.getExample() == null) {
                     String one = p.body().replaceAll("\\s+", " ").strip();
                     row.setExample(one.length() > 120 ? one.substring(0, 120) + "…" : one);
                 }
@@ -368,25 +380,18 @@ public class BookImportService {
             if (r.getKind() != RangeKind.PROBLEM) {
                 continue;
             }
-            inputs.addAll(load(files.findById(r.getBookFileId()).orElseThrow(), r.getFromPage(), r.getToPage()).inputs());
+            inputs.addAll(bookPages.load(files.findById(r.getBookFileId()).orElseThrow(), r.getFromPage(), r.getToPage()).inputs());
         }
         return new PdfProblemSplitter(rules).split(inputs);
     }
 
-    /** 저장된 변환 원문으로 나누기 입력을 만든다 */
-    PageInputs.Loaded load(BookFile file, int from, int to) {
-        Map<Integer, String> raw = new LinkedHashMap<>();
-        for (PdfConversion c : conversions.findByBookFileIdOrderByFilePageAsc(file.getId())) {
-            if (c.getFilePage() >= from && c.getFilePage() <= to) {
-                raw.put(c.getFilePage(), c.getLinesJson());
-            }
-        }
-        return PageInputs.build(pdfPath(file), raw);
-    }
-
-    /** 분석(문제 나누기·정답·그림·AI)은 다음 단계(3-2b·3-2c)에서 채운다 */
+    /** 분석: 문제 나누기·정답 짝짓기·그림·문제 저장(AI 처리는 3-2c) → 유형 확인 대기 */
     void analyze(BookImport job) {
-        throw new IllegalStateException("분석 단계는 아직 준비 중입니다");
+        Book book = books.findById(job.getBookId()).orElseThrow();
+        job.setDetail("문제를 나누는 중");
+        List<BookAnalyzer.Analyzed> analyzed = analyzer.analyze(book, rules(book));
+        long check = analyzed.stream().filter(a -> !a.problem().qualityReasonList().isEmpty()).count();
+        move(job, ImportState.TYPE_CHECK, "문제 " + analyzed.size() + "개(확인 필요 " + check + "개). 대표 유형을 확인해 주세요.", 100);
     }
 
     SectionRules rules(Book book) {
@@ -405,9 +410,6 @@ public class BookImportService {
         }
     }
 
-    Path pdfPath(BookFile file) {
-        return paths.books().resolve(file.getFilePath());
-    }
 
     BookImport job(Long bookId) {
         return imports.findByBookId(bookId).orElseThrow(() -> ApiException.notFound("책 등록 작업을 찾을 수 없습니다."));

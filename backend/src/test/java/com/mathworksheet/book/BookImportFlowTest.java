@@ -40,6 +40,8 @@ import com.mathworksheet.book.service.BookImportService.RegisterCommand;
 import com.mathworksheet.book.service.BookImportService.Upload;
 import com.mathworksheet.pdf.TestPdfs;
 import com.mathworksheet.pdf.convert.PdfConverter;
+import com.mathworksheet.problem.domain.Problem;
+import com.mathworksheet.problem.repository.ProblemRepository;
 
 /** 책 등록: 올리기 → 단원 확인 → 변환(쪽마다 저장, 있는 쪽은 다시 안 함) → 구역 표 → 구역 확인(출판사 설정에 저장) */
 @SpringBootTest
@@ -109,6 +111,9 @@ class BookImportFlowTest {
     @Autowired
     PublisherRepository publishers;
 
+    @Autowired
+    ProblemRepository problems;
+
     Long register() {
         TestPdfs problems = TestPdfs.create();
         // 글자가 20자 이상인 쪽이 있어야 글자 층이 있다고 본다(스캔본 거부 기준)
@@ -166,6 +171,32 @@ class BookImportFlowTest {
         assertThat(imports.findByBookId(bookId).orElseThrow().getState()).isEqualTo(ImportState.ANALYZE);
         assertThat(publishers.findByName("테스트출판").orElseThrow().getSettings())
                 .contains("\"개념열기\":true").contains("\"중단원마무리\":true");
+    }
+
+    @Test
+    void 구역을_확인하면_분석해서_뽑기_구역의_문제만_저장하고_확인_필요_사유를_붙인다() {
+        Long bookId = register();
+        service.confirmUnits(bookId);
+        service.processNext();
+        service.confirmSections(bookId, Map.of());
+
+        assertThat(service.processNext()).isTrue();
+
+        BookImport job = imports.findByBookId(bookId).orElseThrow();
+        assertThat(job.getState()).as(job.getError()).isEqualTo(ImportState.TYPE_CHECK);
+        List<Problem> saved = problems.findByBookIdAndOriginProblemIdIsNull(bookId);
+        // 1쪽 "개념 열기"(활동)는 빼고 2쪽 "중단원 마무리"의 두 문제만
+        assertThat(saved).extracting(Problem::getBodyMarkdown).containsExactly("다음 값을 구하시오.", "다음 식을 계산하시오.");
+        assertThat(saved).allSatisfy(p -> {
+            assertThat(p.getSectionId()).isNotNull();
+            assertThat(p.getUnitId()).isNotNull();
+            assertThat(p.qualityReasonList()).contains("정답지에서 답을 못 찾음");
+        });
+
+        // 다시 분석해도 문제가 두 배가 되지 않는다
+        job.setState(ImportState.ANALYZE);
+        service.processNext();
+        assertThat(problems.findByBookIdAndOriginProblemIdIsNull(bookId)).hasSize(2);
     }
 
     @Test
