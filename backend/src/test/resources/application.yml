@@ -1,4 +1,7 @@
 app:
+  # 책 등록 작업은 테스트가 직접 processNext()로 돌린다
+  import:
+    worker-enabled: false
   data-dir: ./build/test-data
   mathpix:
     app-id:

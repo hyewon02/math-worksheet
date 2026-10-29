@@ -18,6 +18,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.mathworksheet.ocr.MathpixCredentialsProvider;
 import com.mathworksheet.ocr.OcrException;
+import com.mathworksheet.pdf.PageInputs;
 import com.mathworksheet.pdf.answer.AnswerEntry;
 import com.mathworksheet.pdf.answer.AnswerEval;
 import com.mathworksheet.pdf.answer.AnswerKeyParser;
@@ -164,7 +165,7 @@ public final class PdfCli {
         SortedSet<Integer> pages = "cached".equals(require(o, "pages")) ? new PdfPageCache(cacheDir(o)).cached(pdf)
                 : PageSet.parse(require(o, "pages"));
         SectionRules rules = o.containsKey("rules") ? SectionRules.load(Path.of(o.get("rules"))) : SectionRules.defaults();
-        Loaded loaded = load(pdf, pages, o);
+        PageInputs.Loaded loaded = load(pdf, pages, o);
         PdfProblemSplitter.Result r = new PdfProblemSplitter(rules).split(loaded.inputs());
         Map<Integer, MathpixPage> byPage = new LinkedHashMap<>();
         loaded.inputs().forEach(i -> byPage.put(i.mathpix().page(), i.mathpix()));
@@ -285,7 +286,7 @@ public final class PdfCli {
         Path pdf = Path.of(require(o, "pdf"));
         Path out = Path.of(require(o, "out"));
         SectionRules rules = o.containsKey("rules") ? SectionRules.load(Path.of(o.get("rules"))) : SectionRules.defaults();
-        Loaded loaded = load(pdf, PageSet.parse(require(o, "pages")), o);
+        PageInputs.Loaded loaded = load(pdf, PageSet.parse(require(o, "pages")), o);
         PdfProblemSplitter.Result split = new PdfProblemSplitter(rules).split(loaded.inputs());
         Map<Integer, MathpixPage> pages = new LinkedHashMap<>();
         loaded.inputs().forEach(i -> pages.put(i.mathpix().page(), i.mathpix()));
@@ -312,34 +313,10 @@ public final class PdfCli {
         return 0;
     }
 
-    /** 저장된 Mathpix 원문 + 글자 층 + 인쇄 쪽 번호 */
-    record Loaded(List<PdfProblemSplitter.PageInput> inputs, Inspection inspection) {
-    }
-
-    static Loaded load(Path pdf, SortedSet<Integer> pages, Map<String, String> o) {
+    /** 저장된 Mathpix 원문 + 글자 층 + 인쇄 쪽 번호(앱과 같은 {@link PageInputs}) */
+    static PageInputs.Loaded load(Path pdf, SortedSet<Integer> pages, Map<String, String> o) {
         PdfPageCache cache = new PdfPageCache(cacheDir(o));
-        Map<Integer, String> raw = cache.get(pdf, pages, 0, null).pages();
-        Map<Integer, MathpixPage> mathpix = new LinkedHashMap<>();
-        Map<Integer, Integer> mathpixPrinted = new LinkedHashMap<>();
-        raw.forEach((p, json) -> {
-            MathpixPage mp = MathpixPage.parse(json);
-            mathpix.put(p, new MathpixPage(p, mp.width(), mp.height(), mp.lines()));
-            Integer n = MathpixFooter.number(mp);
-            if (n != null) {
-                mathpixPrinted.put(p, n);
-            }
-        });
-        Inspection inspection = PdfInspector.inspect(pdf, mathpixPrinted);
-        List<PdfProblemSplitter.PageInput> inputs = new ArrayList<>();
-        try (var doc = org.apache.pdfbox.Loader.loadPDF(pdf.toFile())) {
-            for (Map.Entry<Integer, MathpixPage> e : mathpix.entrySet()) {
-                inputs.add(new PdfProblemSplitter.PageInput(e.getValue(), TextLayerReader.read(doc, e.getKey()),
-                        inspection.pages().get(e.getKey() - 1).printed()));
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-        return new Loaded(inputs, inspection);
+        return PageInputs.build(pdf, cache.get(pdf, pages, 0, null).pages());
     }
 
     static MathpixCredentialsProvider provider(Map<String, String> o) {

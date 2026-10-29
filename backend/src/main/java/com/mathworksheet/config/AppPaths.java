@@ -37,6 +37,11 @@ public class AppPaths {
         return root.resolve("images").resolve("figures");
     }
 
+    /** 책 PDF 원본: books/{책 id}/ */
+    public Path books() {
+        return root.resolve("books");
+    }
+
     public Path templates() {
         return root.resolve("templates");
     }
@@ -55,7 +60,7 @@ public class AppPaths {
     }
 
     private void createDirectories() {
-        List<Path> dirs = List.of(db(), originals(), figures(), templates(), work(), logs(), settingsFile().getParent());
+        List<Path> dirs = List.of(db(), originals(), figures(), books(), templates(), work(), logs(), settingsFile().getParent());
         try {
             for (Path dir : dirs) {
                 Files.createDirectories(dir);
