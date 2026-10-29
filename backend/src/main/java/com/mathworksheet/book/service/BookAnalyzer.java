@@ -42,6 +42,7 @@ import com.mathworksheet.pdf.split.SectionRules;
 import com.mathworksheet.problem.domain.Problem;
 import com.mathworksheet.problem.domain.ProblemType;
 import com.mathworksheet.problem.quality.DifficultyMarks;
+import com.mathworksheet.problem.structure.ProblemStructurer;
 import com.mathworksheet.problem.quality.SimpleRule;
 import com.mathworksheet.problem.repository.ProblemRepository;
 import com.mathworksheet.storage.ImageStorage;
@@ -184,7 +185,23 @@ public class BookAnalyzer {
             renamed.put(f.marker(), marker);
             body = body.replace("[그림:" + f.marker() + "]", "[그림:" + marker + "]");
         }
+        // 객관식: 보기 ①~⑤를 본문에서 떼어 보기 칸으로(번호 기호만 떼고 글자는 그대로). 못 나누면 본문에 둔 채 확인 필요
+        List<String> choices = List.of();
+        boolean choicesFailed = false;
+        if (type == ProblemType.CHOICE) {
+            ProblemStructurer.Structured s = ProblemStructurer.splitKnownChoices(body);
+            if (s != null && s.choices().stream().noneMatch(c -> c.contains("[그림:"))) {
+                body = s.body();
+                choices = s.choices();
+            } else {
+                choicesFailed = true;
+            }
+        }
         Problem p = new Problem(type, body, book.getTitle(), "중" + book.getGrade(), e.printedPage(), e.label());
+        choices.forEach(p::addChoice);
+        if (choicesFailed) {
+            p.flag("보기를 나누지 못함");
+        }
         p.placeInBook(book.getId(), unit.getId(), section == null ? null : section.getId());
         p.markEssay(e.essay());
         p.setBookDifficulty(e.difficulty());

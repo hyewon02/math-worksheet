@@ -77,6 +77,23 @@ public final class ProblemStructurer {
         return new Structured(body, choices, style, bogi != null, type, separators);
     }
 
+    /**
+     * 보기 번호 종류를 이미 아는 경우(v2 책 등록: 같은 자리의 PDF 글자 층에 ①~⑤가 있어 객관식으로 판정함).
+     * (1)~(5)의 위치 조건(짧은 보기 등)은 보지 않고 1부터 4~5개가 차례로 있는지만 본다. {@code <보기>} 상자는 감싸지 않는다.
+     *
+     * @return 보기를 나누지 못하면 null
+     */
+    public static Structured splitKnownChoices(String text) {
+        Choices found = findChoices(text, ChoiceStyle.CIRCLED, true);
+        if (found == null) {
+            found = findChoices(text, ChoiceStyle.PARENTHESIZED, true);
+        }
+        if (found == null || found.contents().stream().anyMatch(String::isEmpty)) {
+            return null;
+        }
+        return new Structured(found.body(), found.contents(), found.style(), false, ProblemType.CHOICE, found.separators());
+    }
+
     // ---------- 보기 ①~⑤ ----------
 
     private record Marker(int start, int end) {
@@ -86,11 +103,12 @@ public final class ProblemStructurer {
     }
 
     private static Choices findChoices(String text) {
-        Choices circled = findChoices(text, ChoiceStyle.CIRCLED);
-        return circled != null ? circled : findChoices(text, ChoiceStyle.PARENTHESIZED);
+        Choices circled = findChoices(text, ChoiceStyle.CIRCLED, false);
+        return circled != null ? circled : findChoices(text, ChoiceStyle.PARENTHESIZED, false);
     }
 
-    private static Choices findChoices(String text, ChoiceStyle style) {
+    /** @param known 보기임을 이미 앎: (1)~(5)의 위치 조건을 보지 않는다 */
+    private static Choices findChoices(String text, ChoiceStyle style, boolean known) {
         List<Marker> ones = markers(text, 1, style, 0);
         // 뒤쪽 ①부터: 문제 끝부분의 보기를 찾는다
         for (int i = ones.size() - 1; i >= 0; i--) {
@@ -111,7 +129,7 @@ public final class ProblemStructurer {
                 continue;
             }
             Choices c = cut(text, seq, style);
-            if (style == ChoiceStyle.PARENTHESIZED && !looksLikeChoices(text, seq, c.contents())) {
+            if (style == ChoiceStyle.PARENTHESIZED && !known && !looksLikeChoices(text, seq, c.contents())) {
                 continue;
             }
             return c;

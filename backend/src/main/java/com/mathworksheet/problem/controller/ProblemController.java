@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -30,8 +31,11 @@ import com.mathworksheet.problem.domain.ProblemType;
 import com.mathworksheet.problem.domain.QualityStatus;
 import com.mathworksheet.problem.repository.FigureRepository;
 import com.mathworksheet.problem.service.ProblemDtos.AnswerUpdate;
+import com.mathworksheet.problem.service.ProblemDtos.EditResult;
+import com.mathworksheet.problem.service.ProblemDtos.ProblemEdit;
 import com.mathworksheet.problem.service.ProblemDtos.ProblemView;
 import com.mathworksheet.problem.service.ProblemDtos.SearchCondition;
+import com.mathworksheet.problem.service.ProblemEditService;
 import com.mathworksheet.problem.service.ProblemLifecycleService;
 import com.mathworksheet.problem.service.ProblemService;
 import com.mathworksheet.storage.ImageStorage;
@@ -47,9 +51,11 @@ public class ProblemController {
     private final FigureRepository figures;
     private final ImageStorage images;
     private final ProblemLifecycleService lifecycle;
+    private final ProblemEditService editor;
 
     public ProblemController(ProblemService service, FigureRepository figures, ImageStorage images,
-                             ProblemLifecycleService lifecycle) {
+                             ProblemLifecycleService lifecycle, ProblemEditService editor) {
+        this.editor = editor;
         this.service = service;
         this.figures = figures;
         this.images = images;
@@ -82,7 +88,13 @@ public class ProblemController {
         return service.updateAnswer(id, request);
     }
 
-    /** 복제해서 변형: 새 문제 id. 화면은 그 문제의 검수 화면을 연다 */
+    /** 문제 고치기 팝업: 본문·보기·정답·해설 요약·채점 기준 */
+    @PutMapping("/problems/{id}")
+    public EditResult edit(@PathVariable Long id, @Valid @RequestBody ProblemEdit request) {
+        return editor.edit(id, request);
+    }
+
+    /** 복제해서 변형: 새 문제 id. 화면은 그 문제의 고치기 팝업을 연다 */
     @PostMapping("/problems/{id}/variant")
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Long> variant(@PathVariable Long id) {

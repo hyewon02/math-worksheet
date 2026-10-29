@@ -20,6 +20,13 @@ const problem = (id: number, groupId: number | null = null): ProblemView => ({
   groupOrder: null,
   figures: [],
   originProblemId: null,
+  explanationSummary: null,
+  rubric: null,
+  difficulty: null,
+  essay: false,
+  simple: false,
+  sourceKind: 'ORIGINAL',
+  source: null,
 })
 
 describe('문제지 만들기 초안', () => {

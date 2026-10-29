@@ -35,6 +35,22 @@ export interface ProblemView {
   groupOrder: number | null
   figures: FigureView[]
   originProblemId: number | null
+  /** AI가 쓴 해설 요약(원본과 구분해 표시) */
+  explanationSummary: string | null
+  rubric: string | null
+  difficulty: string | null
+  essay: boolean
+  simple: boolean
+  sourceKind: 'ORIGINAL' | 'TEACHER_VARIANT' | 'AI_VARIANT'
+  /** 원본 쪽(책 PDF). 직접 만든 문제는 없음 */
+  source: { bookFileId: number; filePage: number; printedPage: number | null; imageUrl: string } | null
+}
+
+/** 문제 고치기 저장 결과. failedMath: Word 수식으로 바뀌지 않는 수식 */
+export interface EditResult {
+  problem: ProblemView
+  failedMath: string[]
+  warning: string | null
 }
 
 export interface Page<T> {

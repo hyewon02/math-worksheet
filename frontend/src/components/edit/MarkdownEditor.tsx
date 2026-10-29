@@ -9,6 +9,21 @@ export interface EditorHandle {
   /** 커서 자리에 글자를 넣는다(그림 표시 등) */
   insertAtCursor: (text: string) => void
   focus: () => void
+  /** 커서가 있는 수식 \( … \)의 자리와 LaTeX. 수식 밖이면 null */
+  mathAtCursor: () => { from: number; to: number; tex: string } | null
+  replaceRange: (from: number, to: number, text: string) => void
+}
+
+/** 글 안에서 pos를 감싸는 \( … \) 수식(표시 포함 자리). 화면 편집용으로만 쓴다 */
+export function findMathAt(doc: string, pos: number): { from: number; to: number; tex: string } | null {
+  const re = /\\\(([\s\S]*?)\\\)/g
+  for (let m = re.exec(doc); m; m = re.exec(doc)) {
+    const from = m.index
+    const to = m.index + m[0].length
+    if (pos >= from && pos <= to) return { from, to, tex: m[1].trim() }
+    if (from > pos) break
+  }
+  return null
 }
 
 interface Props {
@@ -71,6 +86,16 @@ const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownEditor(p
       v.focus()
     },
     focus: () => view.current?.focus(),
+    mathAtCursor: () => {
+      const v = view.current
+      return v ? findMathAt(v.state.doc.toString(), v.state.selection.main.head) : null
+    },
+    replaceRange: (from: number, to: number, text: string) => {
+      const v = view.current
+      if (!v) return
+      v.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + text.length } })
+      v.focus()
+    },
   }))
 
   return <div className="md-editor" ref={host} />

@@ -6,6 +6,7 @@ import com.mathworksheet.problem.domain.AnswerStatus;
 import com.mathworksheet.problem.domain.Problem;
 import com.mathworksheet.problem.domain.ProblemType;
 import com.mathworksheet.problem.domain.QualityStatus;
+import com.mathworksheet.problem.domain.SourceKind;
 
 import jakarta.validation.constraints.NotNull;
 
@@ -33,6 +34,26 @@ public final class ProblemDtos {
     public record AnswerUpdate(String answer, boolean later, @NotNull(message = "version이 필요합니다.") Long version) {
     }
 
+    /**
+     * 문제 고치기 팝업(설계서 7장)의 저장. 본문·보기·정답·해설 요약·채점 기준을 한 번에 저장한다.
+     *
+     * @param choices     보기 내용(번호 기호 없이). 객관식이 아니면 빈 목록
+     * @param answer      정답. 하위 문항은 "(1) 27개 (2) 35개"처럼 한 칸에. answerLater면 무시
+     * @param version     화면이 불러온 version. 그 사이 다른 선생님이 고쳤으면 409
+     */
+    public record ProblemEdit(@NotNull(message = "version이 필요합니다.") Long version, @NotNull(message = "유형이 필요합니다.") ProblemType type,
+                              @NotNull(message = "본문이 필요합니다.") String bodyMarkdown, List<String> choices, String answer,
+                              boolean answerLater, String explanationSummary, String rubric) {
+    }
+
+    /** @param failedMath Word 수식으로 바뀌지 않는 수식(저장은 하고 확인 필요로 표시) */
+    public record EditResult(ProblemView problem, List<String> failedMath, String warning) {
+    }
+
+    /** 원본 쪽: 책 파일과 파일 안 쪽 번호, 그림 주소 */
+    public record SourceView(Long bookFileId, Integer filePage, Integer printedPage, String imageUrl) {
+    }
+
     public record ChoiceView(int number, String contentMarkdown, boolean imageType) {
     }
 
@@ -45,7 +66,8 @@ public final class ProblemDtos {
     public record ProblemView(Long id, Long version, ProblemType type, String textbook, String grade, Integer page,
                               String originalNumber, String bodyMarkdown, List<ChoiceView> choices, String answer,
                               AnswerStatus answerStatus, QualityStatus qualityStatus, List<String> qualityReasons, GroupView group, Integer groupOrder,
-                              List<FigureView> figures, Long originProblemId) {
+                              List<FigureView> figures, Long originProblemId, String explanationSummary, String rubric,
+                              String difficulty, boolean essay, boolean simple, SourceKind sourceKind, SourceView source) {
 
         public static ProblemView of(Problem p) {
             GroupView group = p.getGroup() == null ? null : new GroupView(p.getGroup().getId(),
@@ -58,7 +80,15 @@ public final class ProblemDtos {
                     p.getQualityStatus(), p.qualityReasonList(),
                     group, p.getGroupOrder(),
                     p.getFigures().stream().map(f -> figure(f.getMarker(), f.getDisplayWidth())).toList(),
-                    p.getOriginProblemId());
+                    p.getOriginProblemId(), p.getExplanationSummary(), p.getRubric(), p.getDifficulty(), p.isEssay(),
+                    p.isSimple(), p.getSourceKind(), source(p));
+        }
+
+        private static SourceView source(Problem p) {
+            return p.getRegions().stream().filter(r -> r.getBookFileId() != null && r.getFilePage() != null).findFirst()
+                    .map(r -> new SourceView(r.getBookFileId(), r.getFilePage(), r.getPrintedPage(),
+                            "/api/book-files/" + r.getBookFileId() + "/pages/" + r.getFilePage()))
+                    .orElse(null);
         }
 
         private static FigureView figure(String marker, int displayWidth) {

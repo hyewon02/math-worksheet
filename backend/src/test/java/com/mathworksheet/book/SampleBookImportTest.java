@@ -109,7 +109,13 @@ class SampleBookImportTest {
         conversions.findByBookFileIdOrderByFilePageAsc(problemFile)
                 .forEach(c -> com.mathworksheet.pdf.layout.MathpixPage.parse(c.getLinesJson()).lines()
                         .forEach(l -> source.append(l.text().replaceAll("\\s+", ""))));
-        List<String> changed = saved.stream().flatMap(p -> java.util.Arrays.stream(p.getBodyMarkdown().split("\n")))
+        // 보기를 나눈 문제는 보기 칸 글자도 원문의 일부여야 한다
+        long split = saved.stream().filter(p -> !p.getChoices().isEmpty()).count();
+        System.out.printf("보기를 나눈 문제 %d개, 못 나눔 %d개%n", split,
+                saved.stream().filter(p -> p.qualityReasonList().contains("보기를 나누지 못함")).count());
+        List<String> changed = saved.stream()
+                .flatMap(p -> java.util.stream.Stream.concat(java.util.Arrays.stream(p.getBodyMarkdown().split("\n")),
+                        p.getChoices().stream().flatMap(c -> java.util.Arrays.stream(c.getContentMarkdown().split("\n")))))
                 .map(line -> line.replaceAll("\\[그림:[^\\]]+]", "").replaceAll("\\s+", ""))
                 .filter(line -> !line.isEmpty() && !source.toString().contains(line)).toList();
         assertThat(changed).as("원문과 다른 본문 줄").isEmpty();

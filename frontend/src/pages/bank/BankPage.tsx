@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { api, ApiError, query } from '../../api/client'
 import { GRADES } from '../../api/types'
 import type { Page, ProblemType, ProblemView, QualityStatus } from '../../api/types'
+import ProblemEditDialog from '../../components/edit/ProblemEditDialog'
 import { renderMarkdown } from '../../preview/render'
 import { addProblem, contains } from '../compose/draft'
 import { useDraft } from '../compose/useDraft'
@@ -185,11 +186,22 @@ function ProblemCard(p: {
   const figure = (m: string) => figures.find((f) => f.marker === m)
   const render = (text: string) => ({ __html: renderMarkdown(text, { figure }) })
   const [editing, setEditing] = useState(false)
+  const [editTarget, setEditTarget] = useState<ProblemView | null>(null)
 
   const act = async (path: string) => {
     try {
       await api.post(`/api/problems/${pr.id}/${path}`)
       p.onChanged()
+    } catch (e) {
+      p.onError((e as ApiError).message)
+    }
+  }
+
+  /** 복제해서 변형: 새 문제를 만들고 바로 그 문제의 고치기 창을 연다 */
+  const variant = async () => {
+    try {
+      const { id } = await api.post<{ id: number }>(`/api/problems/${pr.id}/variant`)
+      setEditTarget(await api.get<ProblemView>(`/api/problems/${id}`))
     } catch (e) {
       p.onError((e as ApiError).message)
     }
@@ -234,13 +246,25 @@ function ProblemCard(p: {
             )}
           </span>
           <button className="link" onClick={() => setEditing(true)}>
-            고치기
+            정답 고치기
           </button>
         </div>
       )}
+      {pr.explanationSummary && (
+        <details className="summary-line">
+          <summary>해설 요약(AI)</summary>
+          <div className="rendered" dangerouslySetInnerHTML={render(pr.explanationSummary)} />
+        </details>
+      )}
       <footer className="row">
         {p.added ? <button onClick={p.onRemove}>담기 취소</button> : <button className="primary" onClick={p.onAdd}>담기</button>}
-        {/* 원본 보기·본문 고치기·복제해서 변형은 v2 문제 고치기 팝업(로드맵 4단계)과 함께 다시 붙인다 */}
+        <button onClick={() => setEditTarget(pr)}>고치기</button>
+        {pr.source && (
+          <a className="button" href={pr.source.imageUrl} target="_blank" rel="noreferrer">
+            원본 보기
+          </a>
+        )}
+        {pr.qualityStatus !== 'EXCLUDED' && <button onClick={variant}>복제해서 변형</button>}
         {pr.qualityStatus === 'CHECK' && <button onClick={() => act('ok')}>이상 없음</button>}
         {pr.qualityStatus === 'EXCLUDED' ? (
           <button onClick={() => act('reuse')}>다시 쓰기</button>
@@ -250,6 +274,16 @@ function ProblemCard(p: {
           </button>
         )}
       </footer>
+      {editTarget && (
+        <ProblemEditDialog
+          problem={editTarget}
+          onSaved={() => p.onChanged()}
+          onClose={() => {
+            setEditTarget(null)
+            p.onChanged()
+          }}
+        />
+      )}
     </article>
   )
 }

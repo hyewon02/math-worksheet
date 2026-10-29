@@ -72,4 +72,26 @@ class ProblemStructurerTest {
         String text = "  앞 공백과 \\(x^2\\) 수식,   여러 칸 공백을 그대로 둔다.  ";
         assertThat(ProblemStructurer.structure(text).body()).isEqualTo(text);
     }
+
+    @Test
+    void 객관식으로_판정된_문제는_문장으로_끝나는_긴_보기도_나누고_글자는_그대로_둔다() {
+        String text = "다음 중에서 회전체에 대한 설명으로 옳지 않은 것은?\n(1) 원기둥, 원뿔, 구는 모두 회전체이다.\n"
+                + "(2) 회전체를 회전축을 포함하는 평면으로 자른 단면은 다각형이다.\n(3) 단면의 경계는 원이다.\n"
+                + "(4) 원뿔을 밑면에 평행한 평면으로 자르면 원 뿔과 원뿔대가 생긴다.\n(5) 구를 평면으로 자른 단면은 항상 원이다.";
+
+        Structured s = ProblemStructurer.splitKnownChoices(text);
+
+        assertThat(s.body()).isEqualTo("다음 중에서 회전체에 대한 설명으로 옳지 않은 것은?");
+        assertThat(s.choices()).containsExactly("원기둥, 원뿔, 구는 모두 회전체이다.", "회전체를 회전축을 포함하는 평면으로 자른 단면은 다각형이다.",
+                "단면의 경계는 원이다.", "원뿔을 밑면에 평행한 평면으로 자르면 원 뿔과 원뿔대가 생긴다.", "구를 평면으로 자른 단면은 항상 원이다.");
+        // 떼어 낸 것은 번호 기호와 사이 공백뿐
+        String joined = (s.body() + String.join("", s.choices())).replaceAll("\\s", "");
+        assertThat(joined).isEqualTo(text.replaceAll("\\([1-5]\\)", "").replaceAll("\\s", ""));
+    }
+
+    @Test
+    void 번호가_차례로_4개_이상_없으면_나누지_못한다() {
+        assertThat(ProblemStructurer.splitKnownChoices("옳은 것은?\n(1) 가\n(2) 나\n(3) 다")).isNull();
+        assertThat(ProblemStructurer.splitKnownChoices("옳은 것은?\n(1) 가 (2) 나 (4) 라 (5) 마")).isNull();
+    }
 }

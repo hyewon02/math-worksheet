@@ -100,6 +100,14 @@ class BookApiTest {
                 .andExpect(jsonPath("$.types[0].confirmed").value(true));
         mvc.perform(get("/api/books")).andExpect(jsonPath("$[0].title").value("샘플 수학 1"))
                 .andExpect(jsonPath("$[0].publisher").value("API출판"));
+
+        // 문제 고치기 팝업의 원본 쪽: 문제가 가리키는 쪽을 그림으로 준다
+        JsonNode problem = body(mvc.perform(get("/api/problems")).andExpect(jsonPath("$.content[0].source.filePage").exists()))
+                .at("/content/0");
+        mvc.perform(get(problem.at("/source/imageUrl").asText()))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().contentType(MediaType.IMAGE_PNG));
+        mvc.perform(get("/api/book-files/{f}/pages/{p}", fileId, 99)).andExpect(status().isNotFound());
     }
 
     @Test

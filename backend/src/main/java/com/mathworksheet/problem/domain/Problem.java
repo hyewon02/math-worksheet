@@ -302,6 +302,19 @@ public class Problem {
         this.qualityStatus = QualityStatus.NORMAL;
     }
 
+    /**
+     * 고치기로 해결된 사유를 지운다(예: 수식 변환 오류가 고쳐짐). 남은 사유가 없으면 정상으로. 제외는 제외 그대로.
+     *
+     * @param prefix 이 글자로 시작하는 사유를 지운다
+     */
+    public void resolve(String prefix) {
+        List<String> left = qualityReasonList().stream().filter(r -> !r.startsWith(prefix)).toList();
+        this.qualityReasons = left.isEmpty() ? null : String.join("\n", left);
+        if (left.isEmpty() && qualityStatus == QualityStatus.CHECK) {
+            this.qualityStatus = QualityStatus.NORMAL;
+        }
+    }
+
     /** 제외: 시험지에 쓰지 않는다. 담긴 문제지는 스냅샷으로 그대로 다시 만들 수 있다 */
     public void exclude() {
         this.qualityStatus = QualityStatus.EXCLUDED;
@@ -337,6 +350,15 @@ public class Problem {
         while (choices.size() > contents.size()) {
             choices.remove(choices.size() - 1);
         }
+    }
+
+    /** AI에 넘기는 문제 글: 본문 뒤에 보기를 "(n) 내용" 줄로 붙인다(변환 원문에서 보기가 놓인 모양과 같다). 저장하지 않는다 */
+    public String textWithChoices() {
+        StringBuilder s = new StringBuilder(bodyMarkdown);
+        for (Choice c : choices) {
+            s.append("\n(").append(c.getNumber()).append(") ").append(c.getContentMarkdown());
+        }
+        return s.toString();
     }
 
     /** 보기가 모두 그림 1장으로 되어 있는지(그림형 보기) */

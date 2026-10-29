@@ -9,7 +9,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -31,6 +36,7 @@ import com.mathworksheet.book.service.BookImportService.RegisterCommand;
 import com.mathworksheet.book.service.BookImportService.TypeEdit;
 import com.mathworksheet.book.service.BookImportService.Upload;
 import com.mathworksheet.book.service.BookQueryService;
+import com.mathworksheet.book.service.SourcePages;
 import com.mathworksheet.book.service.BookQueryService.BookDetail;
 import com.mathworksheet.book.service.BookQueryService.BookRow;
 import com.mathworksheet.book.service.BookQueryService.StandardUnitView;
@@ -54,8 +60,10 @@ public class BookController {
     private final BookImportService service;
     private final BookQueryService query;
     private final AppPaths paths;
+    private final SourcePages sourcePages;
 
-    public BookController(BookImportService service, BookQueryService query, AppPaths paths) {
+    public BookController(BookImportService service, BookQueryService query, AppPaths paths, SourcePages sourcePages) {
+        this.sourcePages = sourcePages;
         this.service = service;
         this.query = query;
         this.paths = paths;
@@ -165,5 +173,14 @@ public class BookController {
     @GetMapping("/standard-units")
     public List<StandardUnitView> standardUnits(@RequestParam int grade) {
         return query.standardUnits(grade);
+    }
+
+    /** 원본 쪽 그림(문제 고치기 팝업의 원본 보기). 파일 안 쪽 번호 */
+    @GetMapping("/book-files/{fileId}/pages/{page}")
+    public ResponseEntity<Resource> sourcePage(@PathVariable Long fileId, @PathVariable int page) {
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_PNG)
+                .cacheControl(CacheControl.maxAge(java.time.Duration.ofDays(1)))
+                .body(new FileSystemResource(sourcePages.page(fileId, page)));
     }
 }

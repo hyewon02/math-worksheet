@@ -200,3 +200,17 @@ button.answer.active { background: #0969da; color: #fff; border-color: #0969da; 
 .figure-tools { display: flex; flex-direction: column; gap: 8px; }
 .figure-tools input[type='range'] { width: 100%; }
 .image-choices { border-top: 1px dashed #d0d7de; padding-top: 6px; }
+
+/* 문제 고치기 팝업: 왼쪽 원본 쪽, 오른쪽 고치기. 1366px 노트북에서 두 단이 들어가게 */
+.dialog.edit-dialog { width: min(1280px, 96vw); max-height: 94vh; }
+.edit-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; }
+.edit-source { max-height: 80vh; overflow: auto; border: 1px solid #d0d7de; border-radius: 6px; padding: 6px; background: #f6f8fa; }
+.edit-source img { width: 100%; display: block; }
+.edit-form { display: flex; flex-direction: column; gap: 8px; max-height: 80vh; overflow-y: auto; overflow-x: hidden; padding-right: 4px; }
+.edit-form .sheet-column { max-width: 100%; }
+.edit-form .stack { display: flex; flex-direction: column; align-items: stretch; text-align: left; gap: 4px; }
+.edit-form textarea { width: 100%; font: inherit; }
+.edit-preview { border: 1px dashed #d0d7de; border-radius: 6px; padding: 8px; }
+.choice-editor { display: flex; flex-direction: column; gap: 4px; }
+.summary-line { font-size: 0.9em; color: #444; }
+@media (max-width: 900px) { .edit-columns { grid-template-columns: 1fr; } }

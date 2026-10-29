@@ -175,7 +175,7 @@ public class BookAiStep {
         }
         int sub = a.extracted().markers().kind() == com.mathworksheet.pdf.split.ExtractedProblem.MarkerKind.SUBQUESTIONS
                 ? Math.max(1, a.extracted().markers().count()) : 1;
-        AiTasks.ProblemInput input = new AiTasks.ProblemInput(String.valueOf(p.getId()), p.getBodyMarkdown(), p.getAnswer(),
+        AiTasks.ProblemInput input = new AiTasks.ProblemInput(String.valueOf(p.getId()), p.textWithChoices(), p.getAnswer(),
                 explanation, p.isEssay(), p.getType() == ProblemType.CHOICE, sub, rubric);
         try {
             classify(ai, p, input, mids, typesByMid);
@@ -252,7 +252,7 @@ public class BookAiStep {
 
     /** 그림 없는 문제: 정답을 보여 주지 않고 풀게 해서 정답지 답과 다르면 확인 필요(10-29 사용자 승인) */
     private void verifyBySolving(AiTasks ai, Problem p, AiTasks.ProblemInput input, int sub) {
-        AiTasks.Solved s = ai.solve(p.getBodyMarkdown(), List.of(), sub);
+        AiTasks.Solved s = ai.solve(p.textWithChoices(), List.of(), sub);
         boolean same;
         if (p.getType() == ProblemType.CHOICE) {
             int want = "①②③④⑤".indexOf(p.getAnswer().strip().charAt(0)) + 1;
