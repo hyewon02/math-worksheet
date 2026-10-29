@@ -27,11 +27,15 @@ import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTPPr;
  * <p>
  * Word에서 표 칸 단락의 keepNext는 그 행을 다음 행과 묶고, 마지막 행이면 표를 뒤 단락과 묶는다.
  * 정답지의 빠른 정답표({@value #ANSWER_TABLE_STYLE})는 문제와 상관없고 길 수 있어 건드리지 않는다.
+ * 채점 기준 표(Rubric)와 첫 쪽 난이도 표(DifficultyTable)는 행끼리만 묶고 마지막 행은 뒤 단락과 묶지 않는다.
+ * 채점 기준 표 뒤는 서술형 풀이 공간(8cm 안팎)이라, 묶으면 문제 전체가 다음 단으로 밀려 단이 비기 때문이다.
  * 단락 속성만 더하므로 글자는 바뀌지 않는다.
  */
 public class TableKeepTogether {
 
     public static final String ANSWER_TABLE_STYLE = "AnswerTable";
+    /** 행끼리만 묶는 표(마지막 행은 뒤 단락과 묶지 않음) */
+    public static final java.util.Set<String> ROWS_ONLY_STYLES = java.util.Set.of("Rubric", "DifficultyTable");
 
     /** docx 파일을 그 자리에서 고친다. @return keepNext를 새로 넣은 단락 수 */
     public int apply(Path docx) {
@@ -63,7 +67,9 @@ public class TableKeepTogether {
         int added = 0;
         for (IBodyElement element : elements) {
             if (element instanceof XWPFTable table && !ANSWER_TABLE_STYLE.equals(table.getStyleID())) {
-                for (XWPFTableRow row : table.getRows()) {
+                boolean rowsOnly = table.getStyleID() != null && ROWS_ONLY_STYLES.contains(table.getStyleID());
+                List<XWPFTableRow> rows = table.getRows();
+                for (XWPFTableRow row : rowsOnly ? rows.subList(0, Math.max(0, rows.size() - 1)) : rows) {
                     for (XWPFTableCell cell : row.getTableCells()) {
                         for (XWPFParagraph paragraph : cell.getParagraphs()) {
                             added += keepNext(paragraph);

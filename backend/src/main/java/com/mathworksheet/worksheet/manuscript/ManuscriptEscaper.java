@@ -13,10 +13,40 @@ public final class ManuscriptEscaper {
     }
 
     public static String escape(String text) {
+        return escape(text, false);
+    }
+
+    /**
+     * 정답·해설·채점 기준용: {@link #escape(String)}에 더해, 수식 밖 줄 맨 앞의 번호 목록 표시("(1)", "1)", "1.", "a)" 등)의
+     * 닫는 기호 앞에 {@code \}를 붙인다. 붙이지 않으면 하위 문항 정답 "(1) 27개"가 Pandoc 번호 목록이 되어 "(1)" 글자가 사라진다.
+     * {@code \)}, {@code \.}는 Pandoc이 글자 그대로 읽으므로 역변환 결과는 원래 글자와 같다.
+     */
+    public static String escapeLines(String text) {
+        return escape(text, true);
+    }
+
+    /** 줄 맨 앞 번호 목록 표시: 여는 괄호(선택) + 숫자·로마 숫자·영문 한 글자 + 닫는 기호, 뒤는 공백이나 줄 끝 */
+    private static final java.util.regex.Pattern LIST_MARKER =
+            java.util.regex.Pattern.compile("[ \\t]*\\(?(?:[0-9]+|[ivxlcdmIVXLCDM]+|[A-Za-z]|#)(?=[.)](?:[ \\t]|\\r?\\n|$))");
+
+    private static String escape(String text, boolean lineStarts) {
         StringBuilder out = new StringBuilder(text.length() + 8);
         String closing = null;
         int i = 0;
+        java.util.regex.Matcher marker = LIST_MARKER.matcher(text);
+        int environments = 0;   // \begin{…} 안(LaTeX 표 등)은 원문 그대로 Pandoc이 읽으므로 번호 표시를 건드리지 않는다
         while (i < text.length()) {
+            if (closing == null && text.startsWith("\\begin{", i)) {
+                environments++;
+            } else if (closing == null && text.startsWith("\\end{", i)) {
+                environments = Math.max(0, environments - 1);
+            }
+            if (lineStarts && closing == null && environments == 0 && (i == 0 || text.charAt(i - 1) == '\n')
+                    && marker.region(i, text.length()).lookingAt()) {
+                out.append(text, i, marker.end()).append('\\').append(text.charAt(marker.end()));
+                i = marker.end() + 1;
+                continue;
+            }
             if (closing == null) {
                 if (text.startsWith("\\(", i) || text.startsWith("\\[", i)) {
                     closing = text.startsWith("\\(", i) ? "\\)" : "\\]";

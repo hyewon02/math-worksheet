@@ -45,13 +45,24 @@ public class ManuscriptAssembler {
      * @param markdown       원고
      * @param figureFiles    원고가 참조하는 그림: 원고 속 경로(images/…) → 이미지 저장소 상대 경로
      * @param unknownMarkers 본문에 표시는 있는데 그림 정보가 없는 것(설계서 9장 "누락 검사")
+     * @param difficulty     난이도 정리 구역을 넣었으면 하·중·상 문항 수, 아니면 null. 있으면 생성 쪽이
+     *                       {@link DifficultyBand#PATH}에 띠 그래프 그림({@code bandWidthCm} 너비)을 만들어 둬야 한다
+     * @param bandWidthCm    띠 그래프 너비(cm)
      */
-    public record Manuscript(String markdown, Map<String, String> figureFiles, Set<String> unknownMarkers) {
+    public record Manuscript(String markdown, Map<String, String> figureFiles, Set<String> unknownMarkers,
+                             DifficultyBand.Counts difficulty, BigDecimal bandWidthCm) {
     }
 
     public Manuscript assemble(List<Item> items, Layout layout) {
         Context ctx = new Context(layout);
         List<String> blocks = new ArrayList<>();
+        DifficultyBand.Counts counts = null;
+        BigDecimal bandWidth = bandWidth(layout);
+        if (items.stream().anyMatch(item -> hasDifficulty(item.snapshot()))) {
+            // 난이도가 있는 문제가 하나라도 있을 때만 넣는다(난이도가 없는 예전 문제지는 원고가 그대로다)
+            counts = counts(items);
+            blocks.add(difficulty(items, bandWidth));
+        }
         int number = 1;
         int i = 0;
         while (i < items.size()) {
@@ -79,7 +90,42 @@ public class ManuscriptAssembler {
                     + String.join("\n\n", problems) + "\n:::");
             i = end;
         }
-        return new Manuscript(String.join("\n\n", blocks) + "\n", ctx.figureFiles, ctx.unknownMarkers);
+        return new Manuscript(String.join("\n\n", blocks) + "\n", ctx.figureFiles, ctx.unknownMarkers, counts, bandWidth);
+    }
+
+    /**
+     * 문서 맨 앞 난이도 정리 구역(설계서 8장 "첫 쪽 난이도 정리"): 띠 그래프 그림 + 번호별 난이도 줄("번호 난이도").
+     * 표 모양은 Lua 필터가 만든다. 난이도가 없는 문제는 "중"으로 본다.
+     */
+    private static String difficulty(List<Item> items, BigDecimal bandWidth) {
+        List<String> lines = new ArrayList<>();
+        for (int i = 0; i < items.size(); i++) {
+            lines.add((i + 1) + " " + level(items.get(i).snapshot()));
+        }
+        return "::: difficulty\n![](" + DifficultyBand.PATH + "){width=" + cm(bandWidth) + "}\n\n"
+                + String.join("\n", lines) + "\n:::";
+    }
+
+    private static DifficultyBand.Counts counts(List<Item> items) {
+        int[] n = new int[3];
+        for (Item item : items) {
+            n[DifficultyBand.LEVELS.indexOf(level(item.snapshot()))]++;
+        }
+        return new DifficultyBand.Counts(n[0], n[1], n[2]);
+    }
+
+    private static boolean hasDifficulty(ProblemSnapshot p) {
+        return p.difficulty() != null && DifficultyBand.LEVELS.contains(p.difficulty().strip());
+    }
+
+    /** 하/중/상. 없거나 알 수 없는 값은 "중"(설계서 5장 B: 난이도가 없으면 중으로 본다) */
+    static String level(ProblemSnapshot p) {
+        return hasDifficulty(p) ? p.difficulty().strip() : "중";
+    }
+
+    /** 띠 그래프 너비: 단 너비의 93%(표 너비와 같은 비율, 0.1cm 단위) */
+    private static BigDecimal bandWidth(Layout layout) {
+        return layout.columnWidth().multiply(new BigDecimal("0.93")).setScale(1, RoundingMode.HALF_UP);
     }
 
     private String problem(Item item, int number, Context ctx) {
@@ -90,6 +136,9 @@ public class ManuscriptAssembler {
                 .append('"');
         if (!p.answerEntered() && p.source() != null && !p.source().isBlank()) {
             header.append(" source=\"").append(attribute(p.source())).append('"');
+        }
+        if (p.variant()) {
+            header.append(" variant=\"true\"");
         }
         header.append('}');
 
@@ -113,7 +162,14 @@ public class ManuscriptAssembler {
             parts.add("::: choices\n" + String.join("\n", lines) + "\n:::");
         }
         if (p.answerEntered()) {
-            parts.add("::: answer\n" + ManuscriptEscaper.escape(p.answer()) + "\n:::");
+            parts.add("::: answer\n" + ManuscriptEscaper.escapeLines(p.answer()) + "\n:::");
+        }
+        // 해설 요약·채점 기준: 정답지에만 나오고(학생용은 Lua 필터가 지운다) 역변환 비교 대상이 아니다
+        if (p.explanationSummary() != null && !p.explanationSummary().isBlank()) {
+            parts.add("::: explanation\n" + ManuscriptEscaper.escapeLines(trimLines(p.explanationSummary())) + "\n:::");
+        }
+        if (p.rubric() != null && !p.rubric().isBlank()) {
+            parts.add("::: rubric\n" + ManuscriptEscaper.escapeLines(trimLines(p.rubric())) + "\n:::");
         }
         return header + "\n" + String.join("\n\n", parts) + "\n:::";
     }
@@ -141,6 +197,11 @@ public class ManuscriptAssembler {
         }
         m.appendTail(out);
         return out.toString();
+    }
+
+    /** 앞뒤 빈 줄만 걷는다(줄 안 글자는 그대로) */
+    private static String trimLines(String text) {
+        return text.replaceAll("^[\\r\\n]+|[\\r\\n]+$", "");
     }
 
     /** 보기가 있고 모두 그림형이면 그림형 보기 문제다 */

@@ -438,7 +438,7 @@ function GenerationPanel({ result, accepted, onAccept }: { result: GenerationRes
       {mismatches.map((m, i) => (
         <details key={i} open={i === 0}>
           <summary>
-            {m.kind} {m.key}번
+            {m.kind} {/^\d/.test(m.key) ? `${m.key}번` : m.key}
           </summary>
           <ul>
             {m.differences.map((d, k) => (

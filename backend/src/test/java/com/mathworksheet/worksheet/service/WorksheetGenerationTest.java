@@ -30,6 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mathworksheet.problem.repository.FigureRepository;
+import com.mathworksheet.problem.domain.Problem;
+import com.mathworksheet.problem.repository.ProblemRepository;
 import com.mathworksheet.problem.service.SampleProblemImporter;
 import com.mathworksheet.storage.ImageStorage;
 import com.mathworksheet.worksheet.PandocTestSupport;
@@ -61,14 +63,19 @@ class WorksheetGenerationTest {
     @Autowired
     ImageStorage images;
 
+    @Autowired
+    ProblemRepository problems;
+
     long worksheetId;
     String number;
+    List<Long> ids;
+    long templateId;
 
     @BeforeEach
     void setUp() throws Exception {
         PandocTestSupport.pandocOrSkip(tmp);
-        List<Long> ids = importer.importClasspath(SampleProblemImporter.SAMPLE_01);
-        long templateId = read(mvc.perform(get("/api/templates")).andReturn().getResponse()).get(0).get("id").asLong();
+        ids = importer.importClasspath(SampleProblemImporter.SAMPLE_01);
+        templateId = read(mvc.perform(get("/api/templates")).andReturn().getResponse()).get(0).get("id").asLong();
         List<Map<String, Object>> items = new ArrayList<>();
         ids.forEach(id -> items.add(Map.of("problemId", id)));
         JsonNode ws = read(mvc.perform(post("/api/worksheets").contentType(MediaType.APPLICATION_JSON)
@@ -88,6 +95,36 @@ class WorksheetGenerationTest {
         assertThat(result.at("/answers/matched").asBoolean()).isTrue();
         assertThat(result.get("missingFigures")).isEmpty();
         assertThat(result.get("leftovers")).isEmpty();
+    }
+
+    @Test
+    void 난이도와_해설이_있는_문제로_만들면_첫_쪽에_띠_그래프와_난이도_표가_들어가고_역변환_비교를_통과한다() throws Exception {
+        Problem first = problems.findById(ids.get(0)).orElseThrow();
+        first.setDifficulty("상", "AI");
+        first.setExplanationSummary("꼭짓점의 \\(y\\)좌표가 최솟값이다.");
+        Problem essay = problems.findById(ids.get(6)).orElseThrow();
+        essay.setRubric("식 세우기 - 40%\n답 구하기 - 60%");
+        essay.markSourceKind(com.mathworksheet.problem.domain.SourceKind.AI_VARIANT);
+        problems.flush();
+        List<Map<String, Object>> items = new ArrayList<>();
+        ids.forEach(id -> items.add(Map.of("problemId", id)));
+        JsonNode ws = read(mvc.perform(post("/api/worksheets").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("title", "난이도 정리", "templateId", templateId, "items", items))))
+                .andExpect(status().isCreated()).andReturn().getResponse());
+
+        JsonNode result = read(mvc.perform(post("/api/worksheets/{id}/generate", ws.get("id").asLong()))
+                .andExpect(status().isOk()).andReturn().getResponse());
+
+        assertThat(result.get("ready").asBoolean()).isTrue();
+        assertThat(result.at("/student/total").asInt()).as("13 + 난이도 정리").isEqualTo(14);
+        assertThat(result.at("/answers/matched").asBoolean()).isTrue();
+        byte[] answers = mvc.perform(get("/api/downloads/{token}/answers", result.get("token").asText()))
+                .andReturn().getResponse().getContentAsByteArray();
+        try (XWPFDocument doc = new XWPFDocument(new ByteArrayInputStream(answers))) {
+            assertThat(doc.getTables()).extracting(t -> t.getStyleID()).contains("DifficultyTable", "AnswerTable", "Rubric");
+            assertThat(doc.getAllPictures()).as("띠 그래프 그림").isNotEmpty();
+            assertThat(doc.getParagraphs()).anySatisfy(p -> assertThat(p.getStyleID()).isEqualTo("Explanation"));
+        }
     }
 
     @Test

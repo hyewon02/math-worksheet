@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 import com.mathworksheet.problem.domain.Figure;
 import com.mathworksheet.problem.domain.Problem;
 import com.mathworksheet.problem.domain.ProblemGroup;
+import com.mathworksheet.problem.domain.SourceKind;
 import com.mathworksheet.worksheet.domain.ProblemSnapshot;
 import com.mathworksheet.worksheet.domain.ProblemSnapshot.ChoiceSnapshot;
 import com.mathworksheet.worksheet.domain.ProblemSnapshot.FigureSnapshot;
@@ -23,7 +24,9 @@ public class SnapshotFactory {
                 : new GroupSnapshot(g.getId(), g.getVersion(), g.getStemMarkdown(), figures(g.getFigures()));
         return new ProblemSnapshot(p.getId(), p.getVersion(), p.getType(), p.getBodyMarkdown(),
                 p.getChoices().stream().map(c -> new ChoiceSnapshot(c.getNumber(), c.getContentMarkdown(), c.isImageType())).toList(),
-                p.getAnswer(), p.getAnswerStatus(), p.source(), figures(p.getFigures()), group);
+                p.getAnswer(), p.getAnswerStatus(), p.source(), figures(p.getFigures()), group,
+                p.getDifficulty(), p.getExplanationSummary(), p.getRubric(),
+                p.getOriginProblemId() != null || p.getSourceKind() != SourceKind.ORIGINAL);
     }
 
     /** 스냅샷을 뜬 뒤 문제나 공통 지문이 수정되었는지 */

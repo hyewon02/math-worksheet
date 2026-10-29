@@ -15,6 +15,7 @@ import com.mathworksheet.worksheet.LuaFilters;
 import com.mathworksheet.worksheet.WorksheetRenderer;
 import com.mathworksheet.worksheet.docx.PlaceholderFiller;
 import com.mathworksheet.worksheet.docx.TemplateInspector;
+import com.mathworksheet.worksheet.manuscript.DifficultyBand;
 import com.mathworksheet.worksheet.pandoc.PandocRunner;
 import com.mathworksheet.worksheet.verify.RoundtripVerifier;
 import com.mathworksheet.worksheet.verify.VerifyReport;
@@ -26,7 +27,9 @@ import com.mathworksheet.worksheet.verify.VerifyReport;
  * ./gradlew -q docxTool --args="build  --manuscript m.md --template t.docx --filters worksheet/filters --out out.docx [--answers] [--title …]"
  * ./gradlew -q docxTool --args="verify --manuscript m.md --docx out.docx --filters worksheet/filters --report verify.json"
  * ./gradlew -q docxTool --args="lint   --template t.docx"
+ * ./gradlew -q docxTool --args="band   --counts 2,4,2 --width 7.6 --out images/difficulty-band.png"
  * </pre>
+ * verify는 결과 docx에 정답 줄(Answer)이 있으면 정답지로 보고 정답까지 비교한다. --answers / --student로 정할 수도 있다.
  * 종료 코드: 0 정상, 1 검사 불일치(역변환 차이·형식 오류·남은 빈칸), 2 사용법·실행 오류.
  */
 public final class WorksheetCli {
@@ -49,7 +52,7 @@ public final class WorksheetCli {
 
     static int run(String[] args) {
         if (args.length == 0) {
-            System.err.println("명령: build | verify | lint");
+            System.err.println("명령: build | verify | lint | band");
             return 2;
         }
         Map<String, String> options = parse(args);
@@ -59,6 +62,7 @@ public final class WorksheetCli {
             case "build" -> build(options, pandoc, workDir);
             case "verify" -> verify(options, pandoc, workDir);
             case "lint" -> lint(options);
+            case "band" -> band(options);
             default -> {
                 System.err.println("알 수 없는 명령: " + args[0]);
                 yield 2;
@@ -92,8 +96,12 @@ public final class WorksheetCli {
     }
 
     private static int verify(Map<String, String> o, PandocRunner pandoc, Path workDir) {
-        VerifyReport report = new RoundtripVerifier(pandoc, LuaFilters.in(filtersDir(o)).tables())
-                .verify(Path.of(require(o, "manuscript")), Path.of(require(o, "docx")), workDir);
+        RoundtripVerifier verifier = new RoundtripVerifier(pandoc, LuaFilters.in(filtersDir(o)).tables());
+        Path manuscript = Path.of(require(o, "manuscript"));
+        Path docx = Path.of(require(o, "docx"));
+        VerifyReport report = o.containsKey("answers") || o.containsKey("student")
+                ? verifier.verify(manuscript, docx, workDir, o.containsKey("answers"))
+                : verifier.verify(manuscript, docx, workDir);
         if (o.containsKey("report")) {
             write(Path.of(o.get("report")), report);
         }
@@ -105,6 +113,25 @@ public final class WorksheetCli {
                     System.out.println("    …" + visible(d.before()) + " [" + visible(d.expected()) + "] → [" + visible(d.actual()) + "]"));
         }
         return report.allMatched() ? 0 : 1;
+    }
+
+    /** 난이도 띠 그래프 PNG(샘플 원고용). 앱은 문제지를 만들 때마다 WorksheetGenerator가 만든다 */
+    private static int band(Map<String, String> o) {
+        String[] n = require(o, "counts").split(",");
+        if (n.length != 3) {
+            throw new IllegalArgumentException("--counts는 하,중,상 문항 수 세 개입니다(예: 2,4,2)");
+        }
+        var counts = new DifficultyBand.Counts(Integer.parseInt(n[0].strip()), Integer.parseInt(n[1].strip()),
+                Integer.parseInt(n[2].strip()));
+        Path out = Path.of(require(o, "out"));
+        try {
+            Files.createDirectories(out.toAbsolutePath().getParent());
+            Files.write(out, DifficultyBand.png(counts, Double.parseDouble(o.getOrDefault("width", "7.6"))));
+        } catch (IOException e) {
+            throw new IllegalStateException("파일을 쓸 수 없습니다: " + out, e);
+        }
+        System.out.println("띠 그래프: " + out);
+        return 0;
     }
 
     private static int lint(Map<String, String> o) {

@@ -41,7 +41,8 @@ class TemplateInspectorTest {
         TemplateInspector.Result result = inspector.inspect(template);
 
         assertThat(result.passed()).isFalse();
-        assertThat(result.errors()).hasSize(13 + 4);
+        // 설계서 v2 8장: 필수 스타일 16개(Explanation·Rubric·DifficultyTable 추가) + 빈칸 4개
+        assertThat(result.errors()).hasSize(16 + 4);
         assertThat(result.errors()).contains(
                 "필수 스타일 'ProblemNumber'(문자 스타일)이 없습니다. 이 이름 그대로 문자 스타일을 추가해 주세요.");
         assertThat(result.errors()).anySatisfy(e -> assertThat(e).contains("{{문제지번호}}").contains("꼬리말"));

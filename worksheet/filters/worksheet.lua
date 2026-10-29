@@ -1,12 +1,13 @@
 --[[
 문제지 Lua 필터 (설계서 8장 "문제지 생성 순서" 3, docs/manuscript-format.md "Lua 필터가 하는 일")
 
-입력: 원고 마크다운(problem / choices / choices.image / bogi / answer / group 구역)
+입력: 원고 마크다운(difficulty / problem / choices / choices.image / bogi / answer / explanation / rubric / group 구역)
 출력: 형식 파일의 필수 스타일(custom-style)을 입힌 블록
 
 지키는 것
   - 본문 글자(Str, Math, Image, Table 내용)는 바꾸지 않는다.
-    붙이는 것은 번호, Word 탭, <보 기> 제목, 정답 줄, 정답표, 빈 공간뿐이다.
+    붙이는 것은 번호, Word 탭, <보 기> 제목, 정답 줄, 정답표, 빈 공간, 정답지의 "변형"·"해설"·표 머리 글자뿐이다.
+  - 학생용에서는 explanation·rubric 구역을 지운다. difficulty(띠 그래프·난이도 표)는 학생용·정답지 모두 넣는다.
   - 줄을 나누는 위치의 SoftBreak(원고의 줄바꿈)는 단락 경계나 Word 탭으로 바뀐다(공백 문자만 영향).
 
 정답지: pandoc ... -M answers=true
@@ -41,6 +42,8 @@ end
 local function is_blank(el)
   return el.t == 'Space' or el.t == 'SoftBreak' or el.t == 'LineBreak'
 end
+
+local function cell(inlines) return { pandoc.Plain(inlines) } end
 
 local function trim(inlines)
   local out = pandoc.List(inlines)
@@ -230,8 +233,105 @@ local function parse_cm(s)
   return v and tonumber(v) or nil
 end
 
-local function number_prefix(label)
-  return { styled_span('ProblemNumber', { pandoc.Str(label) }), TAB() }
+-- 번호 + 탭. 정답지의 변형 문제는 탭 뒤에 작은 위첨자 "변형"을 붙인다(설계서 8장 "변형 문제 표시").
+-- 번호 칸(0.75cm) 안에 넣으면 두 자리 번호에서 탭이 다음 칸으로 밀려 본문 시작 위치가 어긋나서 탭 뒤에 둔다.
+-- ProblemNumber 글자라 역변환 비교에서 번호처럼 빠진다.
+local function number_prefix(label, variant)
+  local out = { styled_span('ProblemNumber', { pandoc.Str(label) }), TAB() }
+  if variant and ANSWERS then
+    table.insert(out, styled_span('ProblemNumber', { pandoc.Superscript({ pandoc.Str('변형') }) }))
+    table.insert(out, pandoc.Space())
+  end
+  return out
+end
+
+------------------------------------------------------------------------
+-- 정답지의 해설·채점 기준(설계서 8장 "답지 구성"). 학생용에서는 넣지 않는다.
+------------------------------------------------------------------------
+
+-- 해설 요약: 줄마다 Explanation 단락. 첫 줄 앞에 굵은 "해설".
+local function make_explanation(div)
+  local out = pandoc.List()
+  local first = true
+  for _, b in ipairs(div.content) do
+    if b.t == 'Para' or b.t == 'Plain' then
+      for _, line in ipairs(split_lines({ b })) do
+        local content = pandoc.List()
+        if first then
+          content:insert(pandoc.Strong({ pandoc.Str('해설') }))
+          content:insert(pandoc.Space())
+          first = false
+        end
+        content:extend(line)
+        out:insert(styled_div('Explanation', { pandoc.Para(content) }))
+      end
+    else
+      out:insert(b)
+    end
+  end
+  return out
+end
+
+local SCORE_DASH = { ['-'] = true, ['–'] = true, ['—'] = true }
+
+-- 채점 기준 한 줄을 (기준, 배점)으로 나눈다. 맨 끝이 "- 20%"·"- 3점" 모양일 때만. 아니면 nil.
+local function split_score(line)
+  for j = #line, 2, -1 do
+    local el = line[j]
+    if el.t == 'Str' and SCORE_DASH[el.text] then
+      local right = pandoc.List()
+      for k = j + 1, #line do right:insert(line[k]) end
+      local s = pandoc.utils.stringify(right):gsub('^%s+', ''):gsub('%s+$', '')
+      if s:match('^%d+%s*%%$') or s:match('^%d+%s*점$') then
+        return trim(pandoc.List({ table.unpack(line, 1, j - 1) })), trim(right)
+      end
+      return nil
+    end
+  end
+  return nil
+end
+
+-- 채점 기준: Rubric 표. 원고가 LaTeX 표면(표 변환 필터가 Word 표로 바꿈) 그 표에 스타일만 입힌다.
+-- 줄 글이면 줄마다 한 행, 모든 줄이 "기준 - 배점" 모양이면 배점 칸을 따로 둔다(정답지 단위 % 또는 점 그대로).
+local function make_rubric(div)
+  local out = pandoc.List()
+  local lines = pandoc.List()
+  for _, b in ipairs(div.content) do
+    if b.t == 'Table' then
+      b.attr = pandoc.Attr('', {}, { { 'custom-style', 'Rubric' } })
+      out:insert(fit_table(b))
+    elseif b.t == 'Para' or b.t == 'Plain' then
+      lines:extend(split_lines({ b }))
+    else
+      out:insert(b)
+    end
+  end
+  if #lines == 0 then return out end
+  local split = {}
+  local all = true
+  for i, line in ipairs(lines) do
+    local c, s = split_score(line)
+    split[i] = c and { c, s } or nil
+    if not c then all = false end
+  end
+  local aligns, widths, headers, rows
+  if all then
+    aligns = { pandoc.AlignLeft, pandoc.AlignCenter }
+    widths = { TABLE_RATIO * 0.78, TABLE_RATIO * 0.22 }
+    headers = { cell({ pandoc.Str('채점'), pandoc.Space(), pandoc.Str('기준') }), cell({ pandoc.Str('배점') }) }
+    rows = {}
+    for i = 1, #lines do table.insert(rows, { cell(split[i][1]), cell(split[i][2]) }) end
+  else
+    aligns = { pandoc.AlignLeft }
+    widths = { TABLE_RATIO }
+    headers = { cell({ pandoc.Str('채점'), pandoc.Space(), pandoc.Str('기준') }) }
+    rows = {}
+    for _, line in ipairs(lines) do table.insert(rows, { cell(line) }) end
+  end
+  local tbl = pandoc.utils.from_simple_table(pandoc.SimpleTable({}, aligns, widths, headers, rows))
+  tbl.attr = pandoc.Attr('', {}, { { 'custom-style', 'Rubric' } })
+  out:insert(tbl)
+  return out
 end
 
 -- problem 구역 → 블록 목록
@@ -239,6 +339,7 @@ local function make_problem(div, keep_after)
   local num = div.attributes['num'] or '?'
   local source = div.attributes['source']
   local space_cm = parse_cm(div.attributes['space'])
+  local variant = div.attributes['variant'] == 'true'
 
   -- 정답 먼저 찾는다(보기 강조에 필요).
   local answer_inlines = nil
@@ -262,7 +363,7 @@ local function make_problem(div, keep_after)
   local function problem_para(inlines, is_math)
     local content = pandoc.List()
     if not numbered then
-      content:extend(number_prefix(num .. '.'))
+      content:extend(number_prefix(num .. '.', variant))
       numbered = true
     elseif not is_math then
       content:insert(TAB())       -- 이어지는 단락도 번호 칸 뒤에서 시작
@@ -289,6 +390,8 @@ local function make_problem(div, keep_after)
       out:extend(make_bogi(b))
     elseif b.t == 'Div' and b.classes:includes('answer') then
       -- 정답 줄은 아래에서 한 번만 넣는다.
+    elseif b.t == 'Div' and (b.classes:includes('explanation') or b.classes:includes('rubric')) then
+      -- 해설·채점 기준은 정답 줄 뒤에(정답지만). 학생용에서는 지운다.
     elseif is_image_para(b) then
       if not numbered then problem_para({}, false) end
       out:insert(styled_div('Figure', { pandoc.Para(b.content) }))
@@ -309,13 +412,23 @@ local function make_problem(div, keep_after)
     local line
     if answer_inlines and #answer_inlines > 0 then
       line = pandoc.List({ pandoc.Str('정답'), pandoc.Space() })
-      line:extend(answer_inlines)
+      -- 하위 문항별 정답("(1) …" 한 줄씩)은 정답 줄 안에서도 줄을 바꾼다
+      for _, el in ipairs(answer_inlines) do
+        line:insert(el.t == 'SoftBreak' and pandoc.LineBreak() or el)
+      end
     else
       local text = '정답 미입력'
       if source and source ~= '' then text = text .. ' · 출처: ' .. source end
       line = pandoc.List({ pandoc.Str(text) })
     end
     out:insert(styled_div('Answer', { pandoc.Para(line) }))
+    for _, b in ipairs(div.content) do
+      if b.t == 'Div' and b.classes:includes('explanation') then
+        out:extend(make_explanation(b))
+      elseif b.t == 'Div' and b.classes:includes('rubric') then
+        out:extend(make_rubric(b))
+      end
+    end
   end
 
   out:insert(space_block(space_cm or 0, keep_after))
@@ -361,7 +474,6 @@ end
 ------------------------------------------------------------------------
 -- 정답표(정답지 첫 쪽)
 ------------------------------------------------------------------------
-local function cell(inlines) return { pandoc.Plain(inlines) } end
 
 local function answer_table()
   local pairs_per_row = 2
@@ -397,6 +509,55 @@ local function answer_table()
 end
 
 ------------------------------------------------------------------------
+-- 첫 쪽 난이도 정리(설계서 8장): 띠 그래프 그림 + 번호별 난이도 표(DifficultyTable). 학생용·정답지 모두.
+-- 원고: ::: difficulty 안에 그림 단락 하나와 "번호 난이도" 줄들
+------------------------------------------------------------------------
+local DIFFICULTY_PER_ROW = 10
+
+local function make_difficulty(div)
+  local out = pandoc.List()
+  local entries = {}
+  for _, b in ipairs(div.content) do
+    if is_image_para(b) then
+      out:insert(styled_div('Figure', { pandoc.Para(b.content) }))
+    elseif b.t == 'Para' or b.t == 'Plain' then
+      for _, line in ipairs(split_lines({ b })) do
+        local s = pandoc.utils.stringify(line)
+        local num, level = s:match('^(%S+)%s+(%S+)$')
+        if num then table.insert(entries, { num = num, level = level }) end
+      end
+    end
+  end
+  if #entries == 0 then return out end
+
+  -- 한 줄에 10문항: "번호" 행과 "난이도" 행을 번갈아 둔다(2단 한 칸 너비 안에 들어가게)
+  local per_row = math.min(DIFFICULTY_PER_ROW, #entries)
+  local label_w = 0.16
+  local aligns, widths = { pandoc.AlignCenter }, { label_w }
+  for _ = 1, per_row do
+    table.insert(aligns, pandoc.AlignCenter)
+    table.insert(widths, (TABLE_RATIO - label_w) / per_row)
+  end
+  local rows = {}
+  for start = 1, #entries, per_row do
+    local nums = { cell({ pandoc.Strong({ pandoc.Str('번호') }) }) }
+    local levels = { cell({ pandoc.Strong({ pandoc.Str('난이도') }) }) }
+    for k = start, start + per_row - 1 do
+      local e = entries[k]
+      table.insert(nums, cell(e and { pandoc.Str(e.num) } or {}))
+      table.insert(levels, cell(e and { pandoc.Str(e.level) } or {}))
+    end
+    table.insert(rows, nums)
+    table.insert(rows, levels)
+  end
+  local tbl = pandoc.utils.from_simple_table(pandoc.SimpleTable({}, aligns, widths, {}, rows))
+  tbl.attr = pandoc.Attr('', {}, { { 'custom-style', 'DifficultyTable' } })
+  out:insert(tbl)
+  out:insert(space_block(0.3, false))
+  return out
+end
+
+------------------------------------------------------------------------
 
 function Pandoc(doc)
   local a = doc.meta.answers
@@ -406,8 +567,11 @@ function Pandoc(doc)
   answer_rows = {}
 
   local body = pandoc.List()
+  local difficulty = pandoc.List()
   for _, b in ipairs(doc.blocks) do
-    if b.t == 'Div' and b.classes:includes('problem') then
+    if b.t == 'Div' and b.classes:includes('difficulty') then
+      difficulty:extend(make_difficulty(b))
+    elseif b.t == 'Div' and b.classes:includes('problem') then
       body:extend(make_problem(b, false))
     elseif b.t == 'Div' and b.classes:includes('group') then
       body:extend(make_group(b))
@@ -424,6 +588,9 @@ function Pandoc(doc)
     head:extend(body)
     body = head
   end
+  -- 난이도 정리는 첫 쪽 머리말 바로 아래(정답지는 빠른 정답표보다 앞)
+  difficulty:extend(body)
+  body = difficulty
 
   doc.blocks = body
   return doc

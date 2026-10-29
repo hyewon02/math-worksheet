@@ -4,7 +4,7 @@
 설계서 8장 "형식 파일 규격"을 그대로 코드로 옮긴 것이다.
 - 시작점: `pandoc -o x.docx --print-default-data-file reference.docx`
 - A4, 여백 1.8cm, 2단(간격 1cm, 구분선), 첫 쪽 머리말 따로(titlePg)
-- 필수 스타일 13개(이름 = ID, 영문 고정)
+- 필수 스타일 16개(이름 = ID, 영문 고정. v2에서 Explanation·Rubric·DifficultyTable 추가)
 - 빈칸 {{학원명}} {{시험제목}} {{날짜}} {{문제지번호}}는 각각 run 하나에 통째로 넣는다.
 
 표준 라이브러리(zipfile, re)만 쓴다. 실행:
@@ -81,12 +81,14 @@ BORDERS_ALL = ('<w:top w:val="single" w:sz="4" w:space="0" w:color="000000"/>'
                '<w:insideV w:val="single" w:sz="4" w:space="0" w:color="000000"/>')
 
 
-def tstyle(sid: str, extra: str = "", default: bool = False) -> str:
+def tstyle(sid: str, extra: str = "", default: bool = False, rpr: str = "") -> str:
     d = ' w:default="1"' if default else ""
+    # 스타일 속 순서(스키마): pPr → rPr → tblPr → trPr → tcPr → tblStylePr
     return (f'<w:style w:type="table"{d} w:styleId="{sid}">'
             f'<w:name w:val="{sid}"/><w:basedOn w:val="TableNormal"/><w:qFormat/>'
             '<w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/>'
             '<w:jc w:val="center"/></w:pPr>'
+            + (f'<w:rPr>{rpr}</w:rPr>' if rpr else '') +
             '<w:tblPr><w:jc w:val="center"/><w:tblInd w:w="0" w:type="dxa"/>'
             f'<w:tblBorders>{BORDERS_ALL}</w:tblBorders>'
             '<w:tblCellMar><w:top w:w="28" w:type="dxa"/><w:left w:w="85" w:type="dxa"/>'
@@ -126,6 +128,15 @@ REQUIRED_STYLES = [
     cstyle("CorrectChoice", RED_RPR + "<w:b/><w:bCs/>"),
     tstyle("AnswerTable", '<w:tblStylePr w:type="firstRow"><w:rPr><w:b/></w:rPr>'
            '<w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="E7E6E6"/></w:tcPr></w:tblStylePr>'),
+    # v2 설계서 8장. 해설: 정답 줄 아래 작은 글씨(9pt), 번호 칸만큼 들여쓰기
+    pstyle("Explanation", KEEP + '<w:spacing w:before="20" w:after="20" w:line="252" w:lineRule="auto"/>'
+           f'<w:ind w:left="{NUM_IND}"/>', '<w:sz w:val="18"/><w:szCs w:val="18"/>'),
+    # 서술형 채점 기준 표: 작은 글씨, 머리 행 굵게·옅은 회색(흑백 인쇄)
+    tstyle("Rubric", '<w:tblStylePr w:type="firstRow"><w:rPr><w:b/></w:rPr>'
+           '<w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="E7E6E6"/></w:tcPr></w:tblStylePr>',
+           rpr='<w:sz w:val="18"/><w:szCs w:val="18"/>'),
+    # 첫 쪽 번호별 난이도 표: 작은 글씨
+    tstyle("DifficultyTable", rpr='<w:sz w:val="17"/><w:szCs w:val="17"/>'),
 ]
 # "Table"은 Pandoc이 모든 표에 붙이는 기본 표 스타일이라 기존 정의를 바꿔 끼운다.
 TABLE_STYLE = tstyle("Table", default=True)
@@ -241,6 +252,9 @@ def document(rid: dict[str, str]) -> str:
         para("Choices5", run("① 1") + TAB_RUN
              + '<w:r><w:rPr><w:rStyle w:val="CorrectChoice"/></w:rPr><w:t xml:space="preserve">② CorrectChoice</w:t></w:r>'),
         sample_table("AnswerTable", [["번호", "정답"], ["1", "③"]]),
+        para("Explanation", run("Explanation: 해설 요약(작은 글씨)")),
+        sample_table("Rubric", [["채점 기준", "배점"], ["Rubric: 식 세우기", "40%"]]),
+        sample_table("DifficultyTable", [["번호", "1", "2"], ["난이도", "하", "중"]]),
     ])
     sect = (f'<w:sectPr>'
             f'<w:headerReference w:type="default" r:id="{rid["hdr2"]}"/>'

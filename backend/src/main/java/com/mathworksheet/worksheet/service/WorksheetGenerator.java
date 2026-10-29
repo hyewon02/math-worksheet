@@ -24,6 +24,7 @@ import com.mathworksheet.worksheet.WorksheetRenderer;
 import com.mathworksheet.worksheet.docx.PlaceholderFiller;
 import com.mathworksheet.worksheet.domain.Template;
 import com.mathworksheet.worksheet.domain.Worksheet;
+import com.mathworksheet.worksheet.manuscript.DifficultyBand;
 import com.mathworksheet.worksheet.manuscript.ManuscriptAssembler;
 import com.mathworksheet.worksheet.manuscript.ManuscriptAssembler.Item;
 import com.mathworksheet.worksheet.manuscript.ManuscriptAssembler.Layout;
@@ -112,6 +113,11 @@ public class WorksheetGenerator {
         try {
             Set<String> missing = new LinkedHashSet<>(manuscript.unknownMarkers());
             copyFigures(manuscript.figureFiles(), work, missing);
+            if (manuscript.difficulty() != null) {
+                // 첫 쪽 난이도 띠 그래프(설계서 8장): 원고가 참조하는 자리에 그림을 만들어 둔다
+                Files.write(work.resolve(DifficultyBand.PATH),
+                        DifficultyBand.png(manuscript.difficulty(), manuscript.bandWidthCm().doubleValue()));
+            }
             Path md = work.resolve("worksheet.md");
             Files.writeString(md, manuscript.markdown());
 
@@ -122,8 +128,8 @@ public class WorksheetGenerator {
             leftovers.addAll(render(p, md, work, false, student));
             leftovers.addAll(render(p, md, work, true, answers));
 
-            VerifySummary studentCheck = VerifySummary.of(verifier.verify(md, student, work));
-            VerifySummary answersCheck = VerifySummary.of(verifier.verify(md, answers, work));
+            VerifySummary studentCheck = VerifySummary.of(verifier.verify(md, student, work, false));
+            VerifySummary answersCheck = VerifySummary.of(verifier.verify(md, answers, work, true));
             deleteTree(work);
 
             downloads.attach(token, "student", student);

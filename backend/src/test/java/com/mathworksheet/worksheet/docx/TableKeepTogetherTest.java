@@ -50,6 +50,23 @@ public class TableKeepTogetherTest {
     }
 
     @Test
+    void 채점_기준_표와_난이도_표는_행끼리만_묶고_마지막_행은_뒤_풀이_공간과_묶지_않는다() {
+        for (String style : List.of("Rubric", "DifficultyTable")) {
+            XWPFDocument doc = new XWPFDocument();
+            XWPFTable table = doc.createTable(3, 2);
+            table.setStyleID(style);
+
+            assertThat(keeper.apply(doc)).as(style).isEqualTo(4);
+            for (XWPFTableCell cell : table.getRow(0).getTableCells()) {
+                assertThat(keepNext(cell.getParagraphs().get(0))).isTrue();
+            }
+            for (XWPFTableCell cell : table.getRow(2).getTableCells()) {
+                assertThat(keepNext(cell.getParagraphs().get(0))).as(style + " 마지막 행").isFalse();
+            }
+        }
+    }
+
+    @Test
     void 이미_걸려_있으면_다시_넣지_않고_칸_글자는_그대로다() throws Exception {
         XWPFDocument doc = new XWPFDocument();
         XWPFTable table = doc.createTable(1, 2);

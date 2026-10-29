@@ -17,7 +17,7 @@ import org.apache.poi.xwpf.usermodel.XWPFStyles;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STStyleType;
 
 /**
- * 형식 파일 등록 검사(설계서 8장 "형식 파일 제작·등록·검사"). 필수 스타일 13개와 머리말·꼬리말의 빈칸 4개를 확인한다.
+ * 형식 파일 등록 검사(설계서 8장 "형식 파일 제작·등록·검사"). 필수 스타일 16개와 머리말·꼬리말의 빈칸 4개를 확인한다.
  * <p>
  * 오류 문장은 선생님이 그대로 외부 AI 대화창에 붙여 넣어 고치게 할 수 있도록 완결된 문장으로 쓴다.
  */
@@ -54,7 +54,11 @@ public class TemplateInspector {
             new RequiredStyle("Table", Kind.TABLE),
             new RequiredStyle("Answer", Kind.PARAGRAPH),
             new RequiredStyle("CorrectChoice", Kind.CHARACTER),
-            new RequiredStyle("AnswerTable", Kind.TABLE));
+            new RequiredStyle("AnswerTable", Kind.TABLE),
+            // v2 설계서 8장: 답지의 해설·채점 기준, 첫 쪽 번호별 난이도 표
+            new RequiredStyle("Explanation", Kind.PARAGRAPH),
+            new RequiredStyle("Rubric", Kind.TABLE),
+            new RequiredStyle("DifficultyTable", Kind.TABLE));
 
     /**
      * @param errors   등록을 막는 문제

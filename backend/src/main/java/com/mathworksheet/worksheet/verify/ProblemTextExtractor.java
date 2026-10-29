@@ -3,6 +3,7 @@ package com.mathworksheet.worksheet.verify;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -12,9 +13,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 /**
  * Pandoc JSON AST에서 문제별 "비교할 글자"를 뽑는다.
  * <ul>
- *   <li>원고: {@code ::: {.problem num=…}} 구역 단위. {@code answer} 구역은 뺀다.</li>
+ *   <li>원고: {@code ::: {.problem num=…}} 구역 단위. 정답지와 비교할 때만 {@code answer} 구역 글자를 문제 끝에 붙인다.
+ *       {@code explanation}·{@code rubric}·{@code difficulty} 구역은 글자 비교에서 빼고 "있어야 할 구역"으로만 센다.</li>
  *   <li>역변환 결과({@code docx+styles}): 스타일 이름이 {@code custom-style}로 남는다. ProblemNumber 글자가 나오면
- *       새 문제가 시작된다. 프로그램이 붙인 번호·{@code <보 기>} 제목·정답 줄·정답표는 뺀다.</li>
+ *       새 문제가 시작된다. 프로그램이 붙인 번호·{@code <보 기>} 제목·정답표는 뺀다. 정답 줄(Answer)은 앞의 "정답"을 떼고
+ *       문제 끝에 붙인다("정답 미입력" 줄은 뺀다). 해설(Explanation)·채점 기준 표(Rubric)·난이도 표(DifficultyTable)·
+ *       띠 그래프는 글자 비교에서 빼고 "나온 구역"으로만 센다(설계서 8장: 형식만 검사).</li>
  * </ul>
  * 묶음 문제의 공통 지문은 "묶음@첫 하위 문제 번호"를 키로 따로 비교한다.
  * 수식은 {@code ⟦…⟧}로 감싸 차이를 보여줄 때 수식 구간을 알아볼 수 있게 한다.
@@ -22,9 +26,17 @@ import com.fasterxml.jackson.databind.JsonNode;
 public final class ProblemTextExtractor {
 
     public static final String GROUP_PREFIX = "묶음@";
+    /** 첫 쪽 난이도 정리(띠 그래프 + 난이도 표)의 비교 단위 이름 */
+    public static final String DIFFICULTY_KEY = "난이도 정리";
 
-    /** 프로그램이 붙이는 단락 스타일. 비교에서 뺀다 */
-    static final Set<String> GENERATED_PARAGRAPH_STYLES = Set.of("Answer", "BogiTitle", "AnswerTable");
+    /** 형식만 검사하는 구역 이름(비교 결과 문구로도 쓴다) */
+    public static final String EXPLANATION = "해설";
+    public static final String RUBRIC = "채점 기준";
+    public static final String DIFFICULTY_TABLE = "난이도 표";
+    public static final String DIFFICULTY_BAND = "띠 그래프";
+
+    /** 프로그램이 붙이는 단락 스타일. 비교에서 뺀다(Answer는 따로 정답으로 모은다) */
+    static final Set<String> GENERATED_PARAGRAPH_STYLES = Set.of("BogiTitle", "AnswerTable");
 
     private static final Set<String> BLOCK_TYPES = Set.of("Plain", "Para", "LineBlock", "CodeBlock", "RawBlock",
             "BlockQuote", "OrderedList", "BulletList", "DefinitionList", "Header", "HorizontalRule", "Table",
@@ -34,10 +46,18 @@ public final class ProblemTextExtractor {
      * @param leftoverLatex 원고 쪽에 남은 LaTeX 덩어리(RawBlock/RawInline, 형식 tex·latex). Pandoc docx 출력은 이것을
      *                      경고 없이 버리므로, 하나라도 있으면 그 문제는 불일치다(표 변환 필터를 거친 뒤 기준)
      */
-    public record Unit(String text, int mathCount, List<String> leftoverLatex) {
+    /**
+     * @param sections 형식만 검사하는 구역(해설, 채점 기준, 난이도 표, 띠 그래프). 원고 쪽은 "있어야 할 것", 결과 쪽은 "나온 것"
+     */
+    public record Unit(String text, int mathCount, List<String> leftoverLatex, Set<String> sections) {
 
         public Unit {
             leftoverLatex = List.copyOf(leftoverLatex);
+            sections = Set.copyOf(sections);
+        }
+
+        public Unit(String text, int mathCount, List<String> leftoverLatex) {
+            this(text, mathCount, leftoverLatex, Set.of());
         }
 
         public Unit(String text, int mathCount) {
@@ -50,15 +70,26 @@ public final class ProblemTextExtractor {
 
     // ---------- 원고 ----------
 
+    /** 학생용과 비교할 원고 단위(정답·해설·채점 기준 없음) */
     public static Map<String, Unit> fromManuscript(JsonNode ast) {
+        return fromManuscript(ast, false);
+    }
+
+    /** @param answers 정답지와 비교하면 true: 정답 글자를 문제 끝에 붙이고 해설·채점 기준 구역이 있어야 한다 */
+    public static Map<String, Unit> fromManuscript(JsonNode ast, boolean answers) {
         Map<String, Unit> units = new LinkedHashMap<>();
         for (JsonNode block : ast.path("blocks")) {
-            manuscriptBlock(block, units);
+            if ("Div".equals(type(block)) && hasClass(block.path("c").get(0), "difficulty")) {
+                units.put(DIFFICULTY_KEY, new Unit("", 0, List.of(), Set.of(DIFFICULTY_BAND, DIFFICULTY_TABLE)));
+            }
+        }
+        for (JsonNode block : ast.path("blocks")) {
+            manuscriptBlock(block, units, answers);
         }
         return units;
     }
 
-    private static void manuscriptBlock(JsonNode block, Map<String, Unit> units) {
+    private static void manuscriptBlock(JsonNode block, Map<String, Unit> units, boolean answers) {
         if (!"Div".equals(type(block))) {
             return;
         }
@@ -67,7 +98,20 @@ public final class ProblemTextExtractor {
         if (hasClass(attr, "problem")) {
             Collector c = new Collector();
             for (JsonNode child : children) {
-                if (!("Div".equals(type(child)) && hasClass(child.path("c").get(0), "answer"))) {
+                JsonNode childAttr = "Div".equals(type(child)) ? child.path("c").get(0) : null;
+                if (childAttr != null && hasClass(childAttr, "answer")) {
+                    if (answers) {
+                        c.answer().block(child);
+                    }
+                } else if (childAttr != null && hasClass(childAttr, "explanation")) {
+                    if (answers) {
+                        c.sections.add(EXPLANATION);
+                    }
+                } else if (childAttr != null && hasClass(childAttr, "rubric")) {
+                    if (answers) {
+                        c.sections.add(RUBRIC);
+                    }
+                } else {
                     c.block(child);
                 }
             }
@@ -81,7 +125,7 @@ public final class ProblemTextExtractor {
                     if (firstNum == null) {
                         firstNum = attribute(child.path("c").get(0), "num");
                     }
-                    manuscriptBlock(child, problems);
+                    manuscriptBlock(child, problems, answers);
                 } else {
                     stem.block(child);
                 }
@@ -99,7 +143,7 @@ public final class ProblemTextExtractor {
             walker.block(block, null);
         }
         walker.finish();
-        return walker.units;
+        return walker.result();
     }
 
     private static final class RoundtripWalker {
@@ -107,6 +151,8 @@ public final class ProblemTextExtractor {
         String currentKey;
         Collector current;
         Collector pendingGroup;
+        /** 첫 문제 앞의 난이도 정리에서 나온 구역 */
+        final Set<String> difficulty = new LinkedHashSet<>();
 
         void block(JsonNode block, String style) {
             String t = type(block);
@@ -118,7 +164,48 @@ public final class ProblemTextExtractor {
                 }
                 return;
             }
+            if ("Table".equals(t)) {
+                String tableStyle = attribute(block.path("c").get(0), "custom-style");
+                if ("DifficultyTable".equals(tableStyle)) {
+                    difficulty.add(DIFFICULTY_TABLE);
+                    return;
+                }
+                if ("Rubric".equals(tableStyle)) {
+                    if (current != null) {
+                        current.sections.add(RUBRIC);
+                    }
+                    return;
+                }
+                if ("AnswerTable".equals(tableStyle)) {
+                    return;
+                }
+            }
             if (style != null && GENERATED_PARAGRAPH_STYLES.contains(style)) {
+                return;
+            }
+            if ("Explanation".equals(style)) {
+                if (current != null) {
+                    current.sections.add(EXPLANATION);
+                }
+                return;
+            }
+            if ("Answer".equals(style)) {
+                // 첫 문제 앞(빠른 정답표 제목)은 비교 대상이 아니다. 정답 줄은 "정답" 뒤 글자만 정답으로 모은다
+                if (current != null && ("Para".equals(t) || "Plain".equals(t))) {
+                    Collector line = new Collector();
+                    line.block(block);
+                    String text = line.text.toString().strip();
+                    if (text.startsWith("정답") && !text.startsWith("정답 미입력")) {
+                        Collector answer = current.answer();
+                        answer.text.append(text.substring("정답".length()).strip()).append('\n');
+                        answer.mathCount += line.mathCount;
+                    }
+                }
+                return;
+            }
+            // 첫 문제 앞의 그림은 난이도 띠 그래프다
+            if (current == null && pendingGroup == null && "Figure".equals(style) && containsImage(block)) {
+                difficulty.add(DIFFICULTY_BAND);
                 return;
             }
             // 묶음 공통 지문 앞의 "[9~10]"도 ProblemNumber 글자라서, 문제 시작으로 보기 전에 묶음부터 가려낸다
@@ -162,6 +249,30 @@ public final class ProblemTextExtractor {
                 current = null;
             }
         }
+
+        Map<String, Unit> result() {
+            if (difficulty.isEmpty()) {
+                return units;
+            }
+            Map<String, Unit> out = new LinkedHashMap<>();
+            out.put(DIFFICULTY_KEY, new Unit("", 0, List.of(), difficulty));
+            out.putAll(units);
+            return out;
+        }
+    }
+
+    private static boolean containsImage(JsonNode node) {
+        if (node.isObject() && "Image".equals(type(node))) {
+            return true;
+        }
+        if (node.isContainerNode()) {
+            for (Iterator<JsonNode> it = node.elements(); it.hasNext(); ) {
+                if (containsImage(it.next())) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** 단락 안 ProblemNumber 글자에서 숫자만 꺼낸다("12." → "12") */
@@ -182,10 +293,26 @@ public final class ProblemTextExtractor {
     private static final class Collector {
         final StringBuilder text = new StringBuilder();
         final List<String> leftoverLatex = new ArrayList<>();
+        final Set<String> sections = new LinkedHashSet<>();
         int mathCount;
+        /** 정답 글자(정답지 비교에서만). 문제 글자 끝에 붙인다 */
+        Collector answer;
+
+        Collector answer() {
+            if (answer == null) {
+                answer = new Collector();
+            }
+            return answer;
+        }
 
         Unit unit() {
-            return new Unit(text.toString().strip(), mathCount, leftoverLatex);
+            if (answer == null) {
+                return new Unit(text.toString().strip(), mathCount, leftoverLatex, sections);
+            }
+            List<String> latex = new ArrayList<>(leftoverLatex);
+            latex.addAll(answer.leftoverLatex);
+            return new Unit(text.toString().strip() + "\n" + answer.text.toString().strip(),
+                    mathCount + answer.mathCount, latex, sections);
         }
 
         /** RawBlock/RawInline의 c = [형식, 내용] */

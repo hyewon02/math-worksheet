@@ -1,6 +1,6 @@
 ---
 name: docx-build
-description: 형식 파일을 만들고 원고(마크다운) → Pandoc → 빈칸 채우기로 문제지·정답지 docx를 생성한다. 형식 파일·Lua 필터·원고 조립 규칙 변경 시 사용.
+description: 형식 파일을 만들고 원고(마크다운) → Pandoc → 빈칸 채우기로 문제지·정답지 docx를 생성한다. 형식 파일·Lua 필터·원고 조립 규칙·답지(해설·채점 기준·난이도 표) 변경 시 사용.
 ---
 
 # docx-build
@@ -14,7 +14,7 @@ py .claude/skills/docx-build/scripts/build_template.py            # → workshee
 py .claude/skills/docx-build/scripts/build_template.py 다른경로.docx
 ```
 
-- Pandoc 기본 reference.docx에서 시작해 styles.xml·settings.xml·document.xml(스타일 견본 + 구역 설정)·머리말 2개·꼬리말 2개를 바꿔 끼운다. 표준 라이브러리만 쓴다.
+- Pandoc 기본 reference.docx에서 시작해 styles.xml(필수 스타일 16개)·settings.xml·document.xml(스타일 견본 + 구역 설정)·머리말 2개·꼬리말 2개를 바꿔 끼운다. 표준 라이브러리만 쓴다.
 - 치수(여백, 단 너비, 번호 칸, 보기 탭 위치)는 스크립트 위쪽 상수에 있다. 바꾸면 `worksheet.lua`의 `BODY_TWIP`, `COLUMN_TWIP`도 맞춘다.
 - 형식 파일은 손으로 Word에서 고치지 말고 스크립트를 고쳐 다시 만든다(빈칸이 run 여러 개로 쪼개지는 것을 막기 위해).
 
@@ -36,6 +36,11 @@ pandoc -f markdown+tex_math_single_backslash \
 - 보기 배치 기준(`choices5-max`, `choices3-max`)과 유형별 풀이 공간은 형식 파일 옆 같은 이름의 `.json`(형식 설정)에서 읽는다. 없으면 설계서 기본값 9/15.
 - 빈칸 4개가 모두 채워져야 종료 코드 0이다. 남으면 1.
 - 산출물은 `output/docx/{실행ID}/`에 둔다. 만든 직후 roundtrip-verify, 배치를 바꿨으면 docx-preview.
+- 원고에 `::: difficulty`가 있으면 원고 폴더의 `images/difficulty-band.png`(띠 그래프)가 있어야 한다. 앱은 문제지마다 만들고, 샘플 원고용은 CLI로 만든다:
+
+  ```bash
+  source .claude/skills/docx-tool.sh && docx_tool band --counts 2,4,2 --width 7.6 --out worksheet/samples/images/difficulty-band.png
+  ```
 
 ## 3. Lua 필터 요약 (`worksheet/filters/worksheet.lua`)
 
@@ -48,6 +53,10 @@ pandoc -f markdown+tex_math_single_backslash \
 | 그림만 있는 단락 | `Figure` |
 | 표 | 열 너비 = 본문 44% / 열 수(Word가 비율을 단 너비에 곱하므로 단 기준 0.934로 환산). 표 칸 단락의 keepNext는 Lua가 아니라 Java `TableKeepTogether`가 Pandoc 결과에 넣는다(빠른 정답표 제외) |
 | group | 첫 단락 앞 `[9~10]{ProblemNumber}`, `GroupStem`. 마지막 하위 문제 전까지 빈 공간 단락에도 keepNext |
-| answer | 학생용: 제거. 정답지: `CorrectChoice`(정답 보기), `Answer` "정답 ②" / "정답 미입력 · 출처: …", 첫 쪽 `AnswerTable` + 쪽 나눔 |
+| answer | 학생용: 제거. 정답지: `CorrectChoice`(정답 보기), `Answer` "정답 ②" / "정답 미입력 · 출처: …"(하위 문항 줄은 줄바꿈), 첫 쪽 `AnswerTable` + 쪽 나눔 |
+| explanation | 학생용: 제거. 정답지: 정답 줄 아래 `Explanation` 단락(줄마다, 첫 줄 앞 굵은 "해설") |
+| rubric | 학생용: 제거. 정답지: `Rubric` 표("기준 - 30%" 줄이면 채점 기준/배점 2칸). Java `TableKeepTogether`는 이 표를 행끼리만 묶는다(뒤 풀이 공간과 묶지 않음) |
+| variant="true" | 정답지만 번호 탭 뒤 작은 위첨자 "변형"(ProblemNumber) |
+| difficulty | 학생용·정답지 모두 첫 쪽 맨 위: 띠 그래프 `Figure` + `DifficultyTable`(한 줄 10문항, 번호/난이도 행). 정답지는 빠른 정답표보다 앞 |
 
 자세한 OOXML 메모: [references/ooxml-notes.md](references/ooxml-notes.md)

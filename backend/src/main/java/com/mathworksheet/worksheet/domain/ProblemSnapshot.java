@@ -12,6 +12,13 @@ import com.mathworksheet.problem.domain.ProblemType;
  * @param version  스냅샷을 뜰 때의 문제 version. 현재 version과 다르면 "수정됨"
  * @param source   출처(교재 쪽 번호). 정답 미입력 표시에 쓴다
  * @param group    묶음 문제면 공통 지문, 아니면 null
+ * @param difficulty         난이도(하/중/상). 없으면 null(원고에서는 "중"으로 본다)
+ * @param explanationSummary 해설 요약(AI가 씀, 정답지에만 나옴). 없으면 null
+ * @param rubric             서술형 채점 기준(정답지 원문 또는 AI가 씀, 정답지에만 나옴). 없으면 null
+ * @param variant            변형 문제(AI 변형·선생님 변형). 정답지 번호 옆에 "변형"을 붙인다
+ * <p>
+ * 하위 문항별 정답은 {@code answer} 글자 그대로("(1) …" 한 줄씩)다. 뒤 네 칸은 v2 4단계에 더했고,
+ * 예전 스냅샷 JSON에는 없으므로 읽을 때 null/false가 된다({@link ProblemSnapshotConverter}).
  */
 public record ProblemSnapshot(
         Long problemId,
@@ -23,7 +30,19 @@ public record ProblemSnapshot(
         AnswerStatus answerStatus,
         String source,
         List<FigureSnapshot> figures,
-        GroupSnapshot group) {
+        GroupSnapshot group,
+        String difficulty,
+        String explanationSummary,
+        String rubric,
+        boolean variant) {
+
+    /** 난이도·해설·채점 기준이 없는 원본 문제 스냅샷(예전 방식) */
+    public ProblemSnapshot(Long problemId, long version, ProblemType type, String bodyMarkdown, List<ChoiceSnapshot> choices,
+                           String answer, AnswerStatus answerStatus, String source, List<FigureSnapshot> figures,
+                           GroupSnapshot group) {
+        this(problemId, version, type, bodyMarkdown, choices, answer, answerStatus, source, figures, group,
+                null, null, null, false);
+    }
 
     public record ChoiceSnapshot(int number, String contentMarkdown, boolean imageType) {
     }
