@@ -69,13 +69,132 @@ local function text_width(s)
   return w
 end
 
--- 수식: LaTeX 명령어(\frac 등)와 중괄호, 공백, 위·아래 첨자 기호를 뺀 글자 수
+-- 수식 너비(칸 = 본문 글자 크기의 반각 하나, 10pt에서 약 0.18cm). Word가 그린 수식을 PDF에서 잰 값(10-31)으로 맞췄다.
+--   숫자·문자 1.1, 이항 연산(+ − × ÷ ±, 양쪽 간격 포함) 2.35, 부호(맨 앞·여는 괄호 뒤 −) 1.5, 관계(= < ≤ …) 2.6,
+--   괄호 0.85, 위·아래 첨자 0.8배, 글 속 분수 = 분자·분모 중 넓은 쪽 × 0.75 + 0.6, 제곱근 = 안 + 1.35.
+-- 예전에는 명령어(\times 등)를 0칸으로 세어 "2^{2}\times3\times5"가 4칸(실제 8.9칸)이 되었고,
+-- 한 줄 5개 칸에서 넘쳐 보기 번호와 수식이 줄 끝에서 갈라졌다. Word는 글자와 수식 사이에서 항상 줄을 바꿀 수 있어
+-- (줄바꿈 없는 공백도 소용없음, 10-31 실측) 보기가 갈라지지 않게 하는 방법은 넓이를 제대로 재서 한 줄 개수를 줄이는 것뿐이다.
+local function set_of(list)
+  local t = {}
+  for _, k in ipairs(list) do t[k] = true end
+  return t
+end
+local MATH_CHAR, BIN_W, UNARY_W, REL_W, PAREN_W, SCRIPT = 1.1, 2.35, 1.5, 2.6, 0.85, 0.8
+local BIN_CMDS = set_of({ 'times', 'div', 'pm', 'mp', 'cdot', 'cup', 'cap', 'setminus', 'oplus', 'ast' })
+local REL_CMDS = set_of({ 'le', 'ge', 'leq', 'geq', 'ne', 'neq', 'approx', 'equiv', 'sim', 'simeq', 'cong',
+  'parallel', 'perp', 'in', 'notin', 'subset', 'subseteq', 'supset', 'supseteq', 'propto', 'to', 'rightarrow',
+  'leftarrow', 'Rightarrow', 'Leftarrow', 'Leftrightarrow', 'leftrightarrow', 'mapsto', 'lt', 'gt', 'leqq', 'geqq' })
+local ZERO_CMDS = set_of({ 'left', 'right', 'displaystyle', 'textstyle', 'scriptstyle', 'big', 'Big', 'bigg', 'Bigg',
+  'bigl', 'bigr', 'Bigl', 'Bigr', 'limits', 'nolimits', 'begin', 'end', 'hline', 'nonumber' })
+local ARG_CMDS = set_of({ 'text', 'textrm', 'mbox', 'mathrm', 'operatorname', 'mathbf', 'mathit', 'textbf', 'mathsf',
+  'boldsymbol', 'mathbb', 'mathcal', 'overline', 'underline', 'overrightarrow', 'overleftarrow', 'overleftrightarrow',
+  'vec', 'hat', 'bar', 'widehat', 'tilde', 'widetilde', 'dot', 'ddot', 'overparen', 'overarc', 'mathring' })
+local WIDE_CMDS = { quad = 2, qquad = 4, cdots = 3, ldots = 3, dots = 3, triangle = 1.9, angle = 1.3, circ = 0.75,
+  prime = 0.4, infty = 1.6, therefore = 1.3, because = 1.3 }
+
+local tex_parse   -- 앞에서 선언(서로 부른다)
+
+-- 다음 덩어리 하나({…} 묶음, 명령어 하나, 글자 하나)의 너비. 반환: 너비, 다음 위치
+local function tex_atom(s, i)
+  while i <= #s and s:sub(i, i):match('%s') do i = i + 1 end
+  if i > #s then return 0, i end
+  local c = s:sub(i, i)
+  if c == '{' then return tex_parse(s, i + 1, '}') end
+  if c == '\\' then
+    local w, j = tex_parse(s, i, nil, true)
+    return w, j
+  end
+  local cp = utf8.codepoint(s, i)
+  return (char_width(cp) == 2 and 2.0 or MATH_CHAR), i + #utf8.char(cp)
+end
+
+-- s의 i부터 closing(없으면 끝)까지 너비. once면 덩어리(명령어) 하나만 읽는다. 반환: 너비, 다음 위치
+tex_parse = function(s, i, closing, once)
+  local w = 0
+  local operand = false     -- 바로 앞이 수·문자·닫는 괄호면 + −는 이항 연산
+  local n = #s
+  while i <= n do
+    local c = s:sub(i, i)
+    if closing and c == closing then return w, i + 1 end
+    if c == '{' then
+      local gw; gw, i = tex_parse(s, i + 1, '}'); w = w + gw; operand = true
+    elseif c == '}' then
+      i = i + 1
+    elseif c == '^' or c == '_' then
+      local aw; aw, i = tex_atom(s, i + 1); w = w + aw * SCRIPT
+    elseif c == '\\' then
+      local name = s:match('^[A-Za-z]+', i + 1)
+      if not name then
+        local ch = s:sub(i + 1, i + 1)
+        if ch == '{' or ch == '}' or ch == '|' then w = w + PAREN_W; operand = (ch == '}')
+        elseif ch == ',' then w = w + 0.3
+        elseif ch == ';' or ch == ' ' then w = w + 0.5
+        elseif ch == ':' then w = w + 0.4
+        elseif ch == '%' or ch == '#' or ch == '$' or ch == '&' then w = w + MATH_CHAR; operand = true end
+        i = i + 2
+      else
+        i = i + 1 + #name
+        if name == 'frac' or name == 'dfrac' or name == 'tfrac' or name == 'cfrac' then
+          local a, b
+          a, i = tex_atom(s, i); b, i = tex_atom(s, i)
+          w = w + math.max(a, b) * 0.75 + 0.6; operand = true
+        elseif name == 'sqrt' then
+          local j = i
+          while j <= n and s:sub(j, j):match('%s') do j = j + 1 end
+          if s:sub(j, j) == '[' then
+            local k = s:find(']', j, true) or n
+            w = w + text_width(s:sub(j + 1, k - 1)) * 0.6; i = k + 1
+          end
+          local a; a, i = tex_atom(s, i); w = w + a + 1.35; operand = true
+        elseif name == 'begin' or name == 'end' then
+          local k = s:match('^%s*%b{}()', i); if k then i = k end
+        elseif name == 'left' or name == 'right' then
+          if s:sub(i, i) == '.' then i = i + 1 end
+          operand = (name == 'right')
+        elseif ZERO_CMDS[name] then
+          -- 크기·모양만 바꾸는 명령
+        elseif ARG_CMDS[name] then
+          local a; a, i = tex_atom(s, i); w = w + a * 1.05; operand = true
+        elseif BIN_CMDS[name] then
+          w = w + (operand and BIN_W or UNARY_W); operand = false
+        elseif REL_CMDS[name] then
+          w = w + REL_W; operand = false
+        else
+          w = w + (WIDE_CMDS[name] or 1.2); operand = true    -- 그리스 문자 등 기호 하나
+        end
+      end
+    elseif c:match('%s') or c == '&' then
+      i = i + 1
+    elseif c == '+' or c == '-' or c == '*' then
+      w = w + (operand and BIN_W or UNARY_W); operand = false; i = i + 1
+    elseif c == '=' or c == '<' or c == '>' then
+      w = w + REL_W; operand = false; i = i + 1
+    elseif c == '(' or c == '[' then
+      w = w + PAREN_W; operand = false; i = i + 1
+    elseif c == ')' or c == ']' or c == '|' then
+      w = w + PAREN_W; operand = true; i = i + 1
+    elseif c == ',' or c == ';' or c == ':' then
+      w = w + 0.9; operand = false; i = i + 1
+    elseif c == '.' then
+      w = w + 0.45; i = i + 1
+    elseif c == '~' then
+      w = w + 0.5; i = i + 1
+    elseif c == "'" or c == '!' then
+      w = w + 0.5; operand = true; i = i + 1
+    else
+      local cp = utf8.codepoint(s, i)
+      w = w + (char_width(cp) == 2 and 2.0 or MATH_CHAR); operand = true; i = i + #utf8.char(cp)
+    end
+    if once then return w, i end
+  end
+  return w, i
+end
+
 local function tex_width(s)
-  s = s:gsub('\\[{}]', 'X')          -- \{ \} 는 화면에 보이는 괄호
-  s = s:gsub('\\[A-Za-z]+', '')       -- 명령어
-  s = s:gsub('\\.', '')               -- \, \; \! 같은 간격 명령
-  s = s:gsub('[{}%s%^_&]', '')
-  return text_width(s)
+  local ok, w = pcall(function() return (tex_parse(s, 1, nil)) end)
+  if ok then return w * 1.03 end   -- 실측보다 조금 작게 나온 식(아래 첨자·로만체)을 위한 여유 3%
+  return text_width(s)     -- 읽지 못하는 LaTeX: 글자 수로(넉넉하게)
 end
 
 local function is_circled(cp) return cp >= 0x2460 and cp <= 0x2473 end

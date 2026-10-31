@@ -174,10 +174,13 @@ public class ManuscriptAssembler {
         return header + "\n" + String.join("\n\n", parts) + "\n:::";
     }
 
-    /** 이스케이프 → 그림 표시 치환. 앞뒤 빈 줄만 걷고 줄 안의 글자는 그대로 둔다 */
+    /**
+     * 이스케이프 → 그림 표시 치환. 앞뒤 빈 줄만 걷고 줄 안의 글자는 그대로 둔다(본문·보기·공통 지문).
+     * 줄 맨 앞 "(1)" 같은 번호 표시도 이스케이프해 Pandoc 번호 목록이 되어 글자가 사라지지 않게 한다(저장된 본문은 그대로).
+     */
     private String text(String markdown, List<FigureSnapshot> figures, Context ctx) {
         String trimmed = markdown.replaceAll("^[\\r\\n]+|[\\r\\n]+$", "");
-        String escaped = ManuscriptEscaper.escape(trimmed);
+        String escaped = ManuscriptEscaper.escapeLines(trimmed);
         Matcher m = FIGURE_MARKER.matcher(escaped);
         StringBuilder out = new StringBuilder();
         while (m.find()) {

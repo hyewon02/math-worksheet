@@ -163,6 +163,30 @@ class ManuscriptAssemblerTest {
         assertThat(manuscript.unknownMarkers()).containsExactly("없는그림");
     }
 
+    @Test
+    void 본문_보기_공통_지문의_줄_맨_앞_번호_표시는_번호_목록이_되지_않게_이스케이프한다() {
+        GroupSnapshot g = new GroupSnapshot(9L, 0, "(가) 다음 표를 보고 답하시오.\n\n(1) 첫 조건", List.of());
+        ProblemSnapshot choice = new ProblemSnapshot(1L, 0, ProblemType.CHOICE, "다음 물음에 답하시오.\n\n(1) 옳은 것은?",
+                List.of(new ChoiceSnapshot(1, "(1) 만", false), new ChoiceSnapshot(2, "\\(x\\)", false)),
+                "①", AnswerStatus.ENTERED, "", List.of(), null);
+
+        String md = assembler.assemble(List.of(item(choice, SpaceSize.NORMAL),
+                item(grouped(2L, "1. 값을 구하시오.", g), SpaceSize.NORMAL)), layout).markdown();
+
+        assertThat(md).contains("다음 물음에 답하시오.\n\n(1\\) 옳은 것은?")
+                .contains("① (1\\) 만")
+                .contains("(가) 다음 표를 보고 답하시오.\n\n(1\\) 첫 조건")   // "(가)"는 Pandoc 번호 표시가 아니다
+                .contains("1\\. 값을 구하시오.");
+    }
+
+    @Test
+    void 번호_표시가_아닌_괄호와_수식은_그대로_둔다() {
+        String body = "(1)에서 구한 값을 쓰시오.\n\\(f(1)\\)의 값\n\\[\n(1)\n\\]";
+
+        assertThat(assembler.assemble(List.of(item(shortProblem(1L, body, "1"), SpaceSize.NORMAL)), layout).markdown())
+                .contains(body);
+    }
+
     private static Item item(ProblemSnapshot p, SpaceSize space) {
         return new Item(p, space);
     }

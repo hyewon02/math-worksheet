@@ -47,7 +47,7 @@ pandoc -f markdown+tex_math_single_backslash \
 | 대상 | 결과 |
 | --- | --- |
 | problem | 첫 단락 앞 `[N.]{ProblemNumber}` + Word 탭, 단락은 `Problem`. 블록 수식 뒤 이어지는 단락 앞에도 탭. 끝에 `space` 높이의 빈 단락(줄 높이 고정) |
-| choices | 줄마다 보기 1개. 가장 긴 보기 너비 ≤choices5-max `Choices5`, ≤choices3-max `Choices3`(3+2), 그 외 `Choices1`(기준은 형식 설정). 한 줄 = 한 단락, 보기 사이는 Word 탭 |
+| choices | 줄마다 보기 1개. 가장 긴 보기 너비 ≤choices5-max `Choices5`, ≤choices3-max `Choices3`(3+2), 그 외 `Choices1`(기준은 형식 설정). 한 줄 = 한 단락, 보기 사이는 Word 탭. 수식 너비는 Word 실측으로 맞춘 규칙(`tex_parse`, docs/manuscript-format.md "보기 너비")으로 잰다. Word는 수식 앞에서 항상 줄을 바꿀 수 있으므로 너비를 적게 재면 보기 번호와 수식이 갈라진다 |
 | choices.image | 그림형 보기. 보기 배치 계산 없이 그림 단락을 `Figure`로(정답 강조 없음, 정답 줄·정답표는 평소대로) |
 | bogi | `BogiTitle`("<보 기>") + 줄마다 `BogiBox` 단락(테두리가 이어져 한 상자) |
 | 그림만 있는 단락 | `Figure` |
