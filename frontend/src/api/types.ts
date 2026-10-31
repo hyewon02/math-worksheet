@@ -44,6 +44,10 @@ export interface ProblemView {
   sourceKind: 'ORIGINAL' | 'TEACHER_VARIANT' | 'AI_VARIANT'
   /** 원본 쪽(책 PDF). 직접 만든 문제는 없음 */
   source: { bookFileId: number; filePage: number; printedPage: number | null; imageUrl: string } | null
+  bookId: number | null
+  unitId: number | null
+  /** 풀이 유형 */
+  typeId: number | null
 }
 
 /** 문제 고치기 저장 결과. failedMath: Word 수식으로 바뀌지 않는 수식 */

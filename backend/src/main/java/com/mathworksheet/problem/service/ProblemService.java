@@ -39,8 +39,10 @@ public class ProblemService {
     /** 검수 완료되고 휴지통에 없는 문제만 최근 등록 순으로 */
     @Transactional(readOnly = true)
     public PageResponse<ProblemView> search(SearchCondition condition, int page, int size) {
-        PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, MAX_PAGE_SIZE),
-                Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+        // 책을 고르면 책 순서(등록할 때 쪽·번호 순으로 저장됨), 아니면 최근 등록 순
+        Sort sort = condition.bookId() != null ? Sort.by(Sort.Order.asc("id"))
+                : Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+        PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, MAX_PAGE_SIZE), sort);
         return PageResponse.of(problems.findAll(bankSpec(condition), pageable), ProblemView::of);
     }
 
@@ -86,7 +88,9 @@ public class ProblemService {
         return (root, query, cb) -> {
             List<Predicate> where = new ArrayList<>();
             // 기본: 원본 문제 중 제외가 아닌 것. 변형 문제는 문제은행에서 기본으로 숨긴다(설계서 6장)
-            where.add(cb.isNull(root.get("originProblemId")));
+            if (!Boolean.TRUE.equals(c.variants())) {
+                where.add(cb.isNull(root.get("originProblemId")));
+            }
             if (c.status() != null) {
                 where.add(cb.equal(root.get("qualityStatus"), c.status()));
             } else {
@@ -97,6 +101,18 @@ public class ProblemService {
             }
             if (hasText(c.grade())) {
                 where.add(cb.equal(root.get("grade"), c.grade().strip()));
+            }
+            if (c.bookId() != null) {
+                where.add(cb.equal(root.get("bookId"), c.bookId()));
+            }
+            if (c.unitId() != null) {
+                where.add(cb.equal(root.get("unitId"), c.unitId()));
+            }
+            if (c.typeId() != null) {
+                where.add(cb.equal(root.get("typeId"), c.typeId()));
+            }
+            if (hasText(c.difficulty())) {
+                where.add(cb.equal(root.get("difficulty"), c.difficulty().strip()));
             }
             if (c.type() != null) {
                 where.add(cb.equal(root.get("type"), c.type()));

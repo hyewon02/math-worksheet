@@ -73,9 +73,15 @@ public class ProblemController {
                                             @RequestParam(required = false) QualityStatus status,
                                             @RequestParam(required = false) Boolean answerMissing,
                                             @RequestParam(required = false) String q,
+                                            @RequestParam(required = false) Long bookId,
+                                            @RequestParam(required = false) Long unitId,
+                                            @RequestParam(required = false) Long typeId,
+                                            @RequestParam(required = false) String difficulty,
+                                            @RequestParam(required = false) Boolean variants,
                                             @RequestParam(defaultValue = "0") int page,
                                             @RequestParam(defaultValue = "20") int size) {
-        return service.search(new SearchCondition(textbook, grade, type, status, answerMissing, q), page, size);
+        return service.search(new SearchCondition(textbook, grade, type, status, answerMissing, q, bookId, unitId, typeId,
+                difficulty, variants), page, size);
     }
 
     /** 여러 문제를 한 번에(시험지 미리보기). 예: /api/problems/batch?ids=3,5,8. 없는 id는 빠진다 */

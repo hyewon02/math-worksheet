@@ -88,7 +88,7 @@ export default function BookPage() {
       )}
       {b.state === 'DONE' && (
         <div className="ok">
-          등록을 마쳤습니다. {b.detail} <Link to="/bank">문제은행에서 보기</Link>
+          등록을 마쳤습니다. {b.detail} <Link to={`/bank?book=${b.id}`}>이 책의 문제 둘러보기</Link>
         </div>
       )}
       {(b.state === 'TYPE_CHECK' || b.state === 'DONE') && <CheckList detail={detail} />}

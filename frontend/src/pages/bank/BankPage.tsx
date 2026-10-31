@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { api, ApiError, query } from '../../api/client'
 import { GRADES } from '../../api/types'
 import type { Page, ProblemType, ProblemView, QualityStatus } from '../../api/types'
@@ -7,6 +7,7 @@ import ProblemEditDialog from '../../components/edit/ProblemEditDialog'
 import { answerForDisplay, renderMarkdown } from '../../preview/render'
 import { addProblem, contains } from '../compose/draft'
 import { useDraft } from '../compose/useDraft'
+import type { BookDetail, BookRow } from '../books/books'
 
 const CIRCLED = ['①', '②', '③', '④', '⑤']
 const TYPE_LABEL: Record<ProblemType, string> = { CHOICE: '객관식', SHORT: '단답형', ESSAY: '서술형' }
@@ -20,29 +21,70 @@ interface Filter {
   status: string
   answerMissing: boolean
   q: string
+  bookId: string
+  unitId: string
+  typeId: string
+  difficulty: string
+  variants: boolean
 }
 
-const EMPTY: Filter = { textbook: '', grade: '', type: '', status: '', answerMissing: false, q: '' }
+const EMPTY: Filter = {
+  textbook: '',
+  grade: '',
+  type: '',
+  status: '',
+  answerMissing: false,
+  q: '',
+  bookId: '',
+  unitId: '',
+  typeId: '',
+  difficulty: '',
+  variants: false,
+}
 
 /**
  * 문제은행(설계서 7장): 교재·학년·유형·품질 상태·정답 미입력 필터, 본문 검색, 등록 시간순.
  * 카드는 문제지처럼 그리고, 담기·정답 바로 고치기·이상 없음·제외·다시 쓰기를 둔다(휴지통은 없다).
  */
 export default function BankPage() {
-  const [filter, setFilter] = useState<Filter>(EMPTY)
-  const [applied, setApplied] = useState<Filter>(EMPTY)
+  // /bank?book=3: 책 화면의 "문제 둘러보기"
+  const [params] = useSearchParams()
+  const initial = { ...EMPTY, bookId: params.get('book') ?? '' }
+  const [filter, setFilter] = useState<Filter>(initial)
+  const [applied, setApplied] = useState<Filter>(initial)
   const [page, setPage] = useState(0)
   const [result, setResult] = useState<Page<ProblemView> | null>(null)
   const [textbooks, setTextbooks] = useState<string[]>([])
+  const [books, setBooks] = useState<BookRow[]>([])
+  const [detail, setDetail] = useState<BookDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useDraft()
+
+  useEffect(() => {
+    api.get<BookRow[]>('/api/books').then((rows) => setBooks(rows.filter((b) => b.state === 'DONE'))).catch(() => undefined)
+  }, [])
+
+  // 책을 고르면 그 책의 단원·유형으로 더 거를 수 있다
+  useEffect(() => {
+    setDetail(null)
+    if (!filter.bookId) return
+    api.get<BookDetail>(`/api/books/${filter.bookId}`).then(setDetail).catch((e) => setError((e as ApiError).message))
+  }, [filter.bookId])
+
+  const typeNames = Object.fromEntries((detail?.types ?? []).map((t) => [t.id, t.name]))
 
   const load = useCallback(async () => {
     try {
       setResult(
         await api.get<Page<ProblemView>>(
           '/api/problems' +
-            query({ ...applied, answerMissing: applied.answerMissing || undefined, page, size: PAGE_SIZE }),
+            query({
+              ...applied,
+              answerMissing: applied.answerMissing || undefined,
+              variants: applied.variants || undefined,
+              page,
+              size: PAGE_SIZE,
+            }),
         ),
       )
       setError(null)
@@ -74,11 +116,51 @@ export default function BankPage() {
       </div>
 
       <section className="card filters">
-        <select value={filter.textbook} onChange={(e) => setFilter({ ...filter, textbook: e.target.value })}>
-          <option value="">모든 교재</option>
-          {textbooks.map((t) => (
-            <option key={t} value={t}>
-              {t}
+        {books.length > 0 ? (
+          <select value={filter.bookId} onChange={(e) => setFilter({ ...filter, bookId: e.target.value, unitId: '', typeId: '' })}>
+            <option value="">모든 책</option>
+            {books.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.title}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <select value={filter.textbook} onChange={(e) => setFilter({ ...filter, textbook: e.target.value })}>
+            <option value="">모든 교재</option>
+            {textbooks.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        )}
+        {detail && (
+          <select value={filter.unitId} onChange={(e) => setFilter({ ...filter, unitId: e.target.value })}>
+            <option value="">모든 단원</option>
+            {detail.units.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))}
+          </select>
+        )}
+        {detail && detail.types.length > 0 && (
+          <select value={filter.typeId} onChange={(e) => setFilter({ ...filter, typeId: e.target.value })} title="풀이 유형">
+            <option value="">모든 풀이 유형</option>
+            {detail.types.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.standardUnit} · {t.name}
+                {t.representative ? ' (대표)' : ''}
+              </option>
+            ))}
+          </select>
+        )}
+        <select value={filter.difficulty} onChange={(e) => setFilter({ ...filter, difficulty: e.target.value })}>
+          <option value="">모든 난이도</option>
+          {['하', '중', '상'].map((d) => (
+            <option key={d} value={d}>
+              난이도 {d}
             </option>
           ))}
         </select>
@@ -89,7 +171,7 @@ export default function BankPage() {
           ))}
         </select>
         <select value={filter.type} onChange={(e) => setFilter({ ...filter, type: e.target.value })}>
-          <option value="">모든 유형</option>
+          <option value="">모든 형식</option>
           {(Object.keys(TYPE_LABEL) as ProblemType[]).map((t) => (
             <option key={t} value={t}>
               {TYPE_LABEL[t]}
@@ -107,6 +189,10 @@ export default function BankPage() {
         <label>
           <input type="checkbox" checked={filter.answerMissing} onChange={(e) => setFilter({ ...filter, answerMissing: e.target.checked })} />
           정답 미입력만
+        </label>
+        <label>
+          <input type="checkbox" checked={filter.variants} onChange={(e) => setFilter({ ...filter, variants: e.target.checked })} />
+          변형 문제도 보기
         </label>
         <input
           className="grow"
@@ -133,11 +219,12 @@ export default function BankPage() {
       {result && (
         <>
           <p className="help">
-            {result.totalElements}문제 · 최근 등록 순
+            {result.totalElements}문제 · {applied.bookId ? '책 순서' : '최근 등록 순'}
           </p>
           <div className="cards">
             {result.content.map((p) => (
               <ProblemCard
+                typeName={p.typeId != null ? typeNames[p.typeId] : undefined}
                 key={p.id}
                 problem={p}
                 added={contains(draft, p.id)}
@@ -170,6 +257,7 @@ export default function BankPage() {
 
 function ProblemCard(p: {
   problem: ProblemView
+  typeName?: string
   added: boolean
   onAdd: () => void
   onRemove: () => void
@@ -207,6 +295,8 @@ function ProblemCard(p: {
       <header className="row">
         <strong>{[pr.textbook, pr.page != null ? `${pr.page}쪽` : null, pr.originalNumber ? `${pr.originalNumber}번` : null].filter(Boolean).join(' ')}</strong>
         <span className="badge">{TYPE_LABEL[pr.type]}</span>
+        {pr.difficulty && <span className={`badge level-${pr.difficulty}`}>{pr.difficulty}</span>}
+        {p.typeName && <span className="badge" title="풀이 유형">{p.typeName}</span>}
         {pr.originProblemId != null && <span className="badge">변형</span>}
         {pr.qualityStatus !== 'NORMAL' && <span className={pr.qualityStatus === 'CHECK' ? 'badge warning' : 'badge'}>{STATUS_LABEL[pr.qualityStatus]}</span>}
       </header>

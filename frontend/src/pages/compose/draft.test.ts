@@ -27,6 +27,9 @@ const problem = (id: number, groupId: number | null = null): ProblemView => ({
   simple: false,
   sourceKind: 'ORIGINAL',
   source: null,
+  bookId: null,
+  unitId: null,
+  typeId: null,
 })
 
 describe('문제지 만들기 초안', () => {

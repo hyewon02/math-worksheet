@@ -21,9 +21,19 @@ public final class ProblemDtos {
      *
      * @param answerMissing true면 정답 미입력 문제만
      * @param q             본문 검색어. 띄어쓰기와 LaTeX 명령어는 무시한다
+     * @param bookId        책(v2 등록 책)
+     * @param unitId        책 단원
+     * @param typeId        풀이 유형
+     * @param difficulty    하·중·상
+     * @param variants      true면 변형 문제도 보인다(기본은 원본만)
      */
     public record SearchCondition(String textbook, String grade, ProblemType type, QualityStatus status,
-                                  Boolean answerMissing, String q) {
+                                  Boolean answerMissing, String q, Long bookId, Long unitId, Long typeId, String difficulty,
+                                  Boolean variants) {
+
+        public SearchCondition(String textbook, String grade, ProblemType type, QualityStatus status, Boolean answerMissing, String q) {
+            this(textbook, grade, type, status, answerMissing, q, null, null, null, null, null);
+        }
     }
 
     /**
@@ -67,7 +77,8 @@ public final class ProblemDtos {
                               String originalNumber, String bodyMarkdown, List<ChoiceView> choices, String answer,
                               AnswerStatus answerStatus, QualityStatus qualityStatus, List<String> qualityReasons, GroupView group, Integer groupOrder,
                               List<FigureView> figures, Long originProblemId, String explanationSummary, String rubric,
-                              String difficulty, boolean essay, boolean simple, SourceKind sourceKind, SourceView source) {
+                              String difficulty, boolean essay, boolean simple, SourceKind sourceKind, SourceView source,
+                              Long bookId, Long unitId, Long typeId) {
 
         public static ProblemView of(Problem p) {
             GroupView group = p.getGroup() == null ? null : new GroupView(p.getGroup().getId(),
@@ -81,7 +92,7 @@ public final class ProblemDtos {
                     group, p.getGroupOrder(),
                     p.getFigures().stream().map(f -> figure(f.getMarker(), f.getDisplayWidth())).toList(),
                     p.getOriginProblemId(), p.getExplanationSummary(), p.getRubric(), p.getDifficulty(), p.isEssay(),
-                    p.isSimple(), p.getSourceKind(), source(p));
+                    p.isSimple(), p.getSourceKind(), source(p), p.getBookId(), p.getUnitId(), p.getTypeId());
         }
 
         private static SourceView source(Problem p) {
