@@ -220,7 +220,7 @@ public class VariantService {
             throw new IllegalArgumentException("통과하지 못한 변형은 저장하지 않는다");
         }
         Problem origin = problems.findById(originId).orElseThrow(() -> ApiException.notFound("문제를 찾을 수 없습니다."));
-        AiTasks.SheetVariant v = g.variant();
+        AiTasks.SheetVariant v = braced(g.variant());
         Problem copy = problems.save(origin.aiVariant(v.body(), v.choices()));
         String body = v.body();
         if ("reuse".equals(v.figureMode())) {
@@ -248,8 +248,9 @@ public class VariantService {
             }
         }
         copy.edit(copy.getType(), body, v.choices(), copy.getPage());
-        copy.enterAnswer(g.answer());
-        copy.setAnswers(json(AnswerCompare.parts(g.answer())));
+        String answer = braced(g.answer());
+        copy.enterAnswer(answer);
+        copy.setAnswers(json(AnswerCompare.parts(answer)));
         copy.setExplanationSummary(v.explanation());
         if (copy.isEssay() && !v.rubric().isBlank()) {
             copy.setRubric(v.rubric());
@@ -274,6 +275,23 @@ public class VariantService {
     @Transactional(readOnly = true)
     public List<String> storedBodies(long originId) {
         return problems.findByOriginProblemId(originId).stream().map(Problem::getBodyMarkdown).toList();
+    }
+
+    /** 첨자 하나짜리 명령어: 1260^\circ, a_\alpha */
+    private static final Pattern BARE_SCRIPT = Pattern.compile("([\\^_])(\\\\[a-zA-Z]+)");
+
+    /**
+     * AI가 쓴 변형 글의 첨자를 중괄호로 감싼다(1260^\circ → 1260^{\circ}). Word를 거치면 중괄호가 붙어 돌아와 역변환 비교가
+     * 어긋나기 때문이다. <b>AI가 새로 쓴 글에만</b> 쓴다(원본 본문은 절대 원칙 1에 따라 그대로).
+     */
+    static String braced(String text) {
+        return text == null ? null : BARE_SCRIPT.matcher(text).replaceAll(m -> Matcher.quoteReplacement(m.group(1) + "{" + m.group(2) + "}"));
+    }
+
+    private static AiTasks.SheetVariant braced(AiTasks.SheetVariant v) {
+        return new AiTasks.SheetVariant(v.figureMode(), v.templates(), braced(v.body()),
+                v.choices().stream().map(VariantService::braced).toList(), v.answers().stream().map(VariantService::braced).toList(),
+                v.choiceAnswer(), braced(v.explanation()), braced(v.rubric()), v.changes(), v.problems(), v.response());
     }
 
     /** 다시 쓸 수 있는 저장된 변형: 검산을 통과해 저장된 AI 변형 중 정상인 것(오래된 것부터) */
