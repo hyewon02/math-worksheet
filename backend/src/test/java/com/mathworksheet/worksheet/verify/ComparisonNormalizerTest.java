@@ -72,6 +72,14 @@ class ComparisonNormalizerTest {
     }
 
     @Test
+    void 직선_기호는_Word를_거친_표기와_같고_반직선_선분과는_다르다() {
+        assertThat(ComparisonNormalizer.math("\\overleftrightarrow{\\mathrm{AB}}"))
+                .isEqualTo(ComparisonNormalizer.math("\\overset{\\overleftrightarrow{}}{AB}"))
+                .isNotEqualTo(ComparisonNormalizer.math("\\overrightarrow{AB}"))
+                .isNotEqualTo(ComparisonNormalizer.math("\\overline{AB}"));
+    }
+
+    @Test
     void stackrel은_overset과_같다() {
         assertThat(ComparisonNormalizer.math("\\stackrel{\\circ}{=}")).isEqualTo(ComparisonNormalizer.math("\\overset{\\circ}{=}"));
     }

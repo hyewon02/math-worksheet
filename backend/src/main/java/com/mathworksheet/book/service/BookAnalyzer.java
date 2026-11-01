@@ -234,6 +234,9 @@ public class BookAnalyzer {
         for (String issue : e.issues()) {
             p.flag(issue);
         }
+        if (hasTableFragment(body)) {
+            p.flag("옆 내용(표 조각)이 섞였을 수 있음");
+        }
         if (!m.found()) {
             p.flag("정답지에서 답을 못 찾음");
         }
@@ -264,6 +267,15 @@ public class BookAnalyzer {
         } catch (RuntimeException ex) {
             p.flag("정답 모양이 문제 형식과 다름: " + cut(answer, 40));
         }
+    }
+
+    /** 줄 끝이 "… |"인 줄: Mathpix가 옆 활동 표를 글자로 읽은 조각이 문제 끝에 붙은 경우(실물: 금성 "동위각과 엇각 |") */
+    private static final java.util.regex.Pattern TABLE_FRAGMENT = java.util.regex.Pattern.compile("(?m)^[^|\\n]*\\S\\s*\\|\\s*$");
+
+    /** 수식 안의 |(절댓값)는 보지 않는다 */
+    static boolean hasTableFragment(String body) {
+        String text = body.replaceAll("\\\\\\(.*?\\\\\\)", "").replaceAll("(?s)\\\\\\[.*?\\\\\\]", "");
+        return TABLE_FRAGMENT.matcher(text).find();
     }
 
     /** 그림 너비(단 너비 대비 %): 실제 크기에 가깝게 */

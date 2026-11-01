@@ -8,7 +8,8 @@ import java.util.regex.Pattern;
  * 규칙은 설계서 8장 목록에 적힌 것뿐이다: 공백(폭 없는 공백 포함) 제거, {@code \dfrac}→{@code \frac},
  * cases 환경, {@code \left}/{@code \right} 제거, 불필요한 중괄호 제거, 그리고 2026-10-31 사용자 승인으로 더한
  * {@code \mathrm} 제거(바로 선 글자), 수식 안 {@code ~} ≡ 공백, {@code \bigtriangleup} ≡ {@code \triangle},
- * 2026-11-01 사용자 승인으로 더한 호 {@code \overset{⏜}} ≡ {@code \overparen}, {@code \stackrel} ≡ {@code \overset}.
+ * 2026-11-01 사용자 승인으로 더한 호 {@code \overset{⏜}} ≡ {@code \overparen}, 직선 {@code \overset{\overleftrightarrow{}}} ≡
+ * {@code \overleftrightarrow}, {@code \stackrel} ≡ {@code \overset}.
  * 비교가 실패한다고 규칙을 늘리지 않는다. 늘리려면 사용자 확인을 받고 설계서 목록에도 적는다.
  */
 public final class ComparisonNormalizer {
@@ -44,6 +45,11 @@ public final class ComparisonNormalizer {
      * (11-01 사용자 승인). 직선인 {@code \overline}과는 같게 보지 않는다.
      */
     private static final Pattern OVERSET_ARC = Pattern.compile("\\\\overset\\s*\\{\\s*⏜\\s*}");
+    /**
+     * 직선 {@code \overleftrightarrow{X}} ≡ {@code \overset{\overleftrightarrow{}}{X}}: Word에는 양쪽 화살표(U+20E1)가 바르게
+     * 들어가는데 Pandoc docx 읽기가 이렇게 돌려준다(11-01 사용자 승인). 반직선·선분과는 같게 보지 않는다.
+     */
+    private static final Pattern OVERSET_LEFTRIGHT = Pattern.compile("\\\\overset\\s*\\{\\s*\\\\overleftrightarrow\\s*\\{\\s*}\\s*}");
     /** {@code \stackrel{a}{b}} ≡ {@code \overset{a}{b}}: 위에 글자를 얹는 같은 기호(11-01 사용자 승인) */
     private static final Pattern STACKREL = Pattern.compile("\\\\stackrel(?![a-zA-Z])");
 
@@ -68,6 +74,7 @@ public final class ComparisonNormalizer {
         s = TILDE.matcher(s).replaceAll(" ");
         s = BIGTRIANGLEUP.matcher(s).replaceAll("\\\\triangle");
         s = OVERSET_ARC.matcher(s).replaceAll("\\\\overparen");
+        s = OVERSET_LEFTRIGHT.matcher(s).replaceAll("\\\\overleftrightarrow");
         s = STACKREL.matcher(s).replaceAll("\\\\overset");
         s = DFRAC.matcher(s).replaceAll("\\\\frac");
         s = LEFT_RIGHT.matcher(s).replaceAll("");
