@@ -30,8 +30,21 @@ public class ManuscriptAssembler {
     private static final Pattern FIGURE_MARKER = Pattern.compile("\\[그림:([^\\]]+)]");
     private static final String[] CIRCLED = {"①", "②", "③", "④", "⑤"};
 
-    /** 문제지에 담긴 순서대로의 문항 */
-    public record Item(ProblemSnapshot snapshot, SpaceSize space) {
+    /**
+     * 문제지에 담긴 순서대로의 문항
+     *
+     * @param sectionTitle 유형 연습지: 이 문항 앞 회차 제목(예: "유사문제 1회"). 있으면 번호가 1부터 다시 시작한다. 없으면 null
+     * @param typeLabel    유형 연습지: 문제 위 테두리 안 유형 이름. 없으면 null
+     */
+    public record Item(ProblemSnapshot snapshot, SpaceSize space, String sectionTitle, String typeLabel) {
+
+        public Item(ProblemSnapshot snapshot, SpaceSize space) {
+            this(snapshot, space, null, null);
+        }
+
+        boolean startsSection() {
+            return sectionTitle != null && !sectionTitle.isBlank();
+        }
     }
 
     /**
@@ -67,6 +80,11 @@ public class ManuscriptAssembler {
         int i = 0;
         while (i < items.size()) {
             ProblemSnapshot.GroupSnapshot group = items.get(i).snapshot().group();
+            if (items.get(i).startsSection()) {
+                // 유형 연습지의 회차 제목: 문항(또는 묶음) 앞에 두고 번호를 1부터 다시 매긴다
+                blocks.add(section(items.get(i).sectionTitle()));
+                number = 1;
+            }
             if (group == null) {
                 blocks.add(problem(items.get(i), number++, ctx));
                 i++;
@@ -76,6 +94,9 @@ public class ManuscriptAssembler {
             int end = i;
             while (end < items.size() && items.get(end).snapshot().group() != null
                     && Objects.equals(items.get(end).snapshot().group().groupId(), group.groupId())) {
+                if (end > i && items.get(end).startsSection()) {
+                    throw new IllegalArgumentException("묶음 문제 중간에는 회차 제목을 넣을 수 없습니다");
+                }
                 end++;
             }
             int first = number;
@@ -99,8 +120,12 @@ public class ManuscriptAssembler {
      */
     private static String difficulty(List<Item> items, BigDecimal bandWidth) {
         List<String> lines = new ArrayList<>();
-        for (int i = 0; i < items.size(); i++) {
-            lines.add((i + 1) + " " + level(items.get(i).snapshot()));
+        int number = 1;
+        for (Item item : items) {
+            if (item.startsSection()) {
+                number = 1;   // 회차마다 번호가 1부터(Lua 필터는 번호가 1로 돌아가면 표의 새 줄에서 시작한다)
+            }
+            lines.add(number++ + " " + level(item.snapshot()));
         }
         return "::: difficulty\n![](" + DifficultyBand.PATH + "){width=" + cm(bandWidth) + "}\n\n"
                 + String.join("\n", lines) + "\n:::";
@@ -128,6 +153,11 @@ public class ManuscriptAssembler {
         return layout.columnWidth().multiply(new BigDecimal("0.93")).setScale(1, RoundingMode.HALF_UP);
     }
 
+    /** 회차 제목 구역(유형 연습지). 제목 글자는 문장 부호를 이스케이프해 한 줄로 넣는다 */
+    private static String section(String title) {
+        return "::: section\n" + ManuscriptEscaper.escapeLabel(title) + "\n:::";
+    }
+
     private String problem(Item item, int number, Context ctx) {
         ProblemSnapshot p = item.snapshot();
         StringBuilder header = new StringBuilder("::: {.problem num=\"").append(number)
@@ -143,6 +173,10 @@ public class ManuscriptAssembler {
         header.append('}');
 
         List<String> parts = new ArrayList<>();
+        if (item.typeLabel() != null && !item.typeLabel().isBlank()) {
+            // 유형 이름(유형 연습지): 문제 구역 맨 앞. Lua 필터가 번호 줄 위(묶음 첫 문제면 공통 지문 위)에 테두리 글씨로 놓는다
+            parts.add("::: typelabel\n" + ManuscriptEscaper.escapeLabel(item.typeLabel()) + "\n:::");
+        }
         parts.add(text(p.bodyMarkdown(), p.figures(), ctx));
         if (imageChoices(p.choices())) {
             // 그림형 보기(설계서 9장): 보기 영역 전체가 그림 1장이고 ①~⑤ 번호·배치는 그림 속 원본 그대로다.

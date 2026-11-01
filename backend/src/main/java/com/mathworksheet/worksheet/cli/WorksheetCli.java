@@ -28,6 +28,7 @@ import com.mathworksheet.worksheet.verify.VerifyReport;
  * ./gradlew -q docxTool --args="verify --manuscript m.md --docx out.docx --filters worksheet/filters --report verify.json"
  * ./gradlew -q docxTool --args="lint   --template t.docx"
  * ./gradlew -q docxTool --args="band   --counts 2,4,2 --width 7.6 --out images/difficulty-band.png"
+ * ./gradlew -q docxTool --args="figures --out 폴더"   (그림 틀 예시 PNG + 인쇄 확인 원고 figures.md)
  * </pre>
  * verify는 결과 docx에 정답 줄(Answer)이 있으면 정답지로 보고 정답까지 비교한다. --answers / --student로 정할 수도 있다.
  * 종료 코드: 0 정상, 1 검사 불일치(역변환 차이·형식 오류·남은 빈칸), 2 사용법·실행 오류.
@@ -52,7 +53,7 @@ public final class WorksheetCli {
 
     static int run(String[] args) {
         if (args.length == 0) {
-            System.err.println("명령: build | verify | lint | band");
+            System.err.println("명령: build | verify | lint | band | figures");
             return 2;
         }
         Map<String, String> options = parse(args);
@@ -63,6 +64,7 @@ public final class WorksheetCli {
             case "verify" -> verify(options, pandoc, workDir);
             case "lint" -> lint(options);
             case "band" -> band(options);
+            case "figures" -> figures(options);
             default -> {
                 System.err.println("알 수 없는 명령: " + args[0]);
                 yield 2;
@@ -131,6 +133,38 @@ public final class WorksheetCli {
             throw new IllegalStateException("파일을 쓸 수 없습니다: " + out, e);
         }
         System.out.println("띠 그래프: " + out);
+        return 0;
+    }
+
+    /**
+     * 그림 틀 인쇄 확인용(v2 5단계): 틀마다 예시를 그려 --out/images/에 두고, 그림 하나가 문제 하나인 원고 --out/figures.md를 쓴다.
+     * 원고는 docx-build로 문제지를 만들어 인쇄해 본다.
+     */
+    private static int figures(Map<String, String> o) {
+        Path out = Path.of(require(o, "out"));
+        var templates = new com.mathworksheet.figuretemplate.Java2DFigureTemplates();
+        ObjectMapper mapper = new ObjectMapper();
+        StringBuilder md = new StringBuilder();
+        int n = 0;
+        try {
+            for (var e : com.mathworksheet.figuretemplate.FigureTemplateExamples.all()) {
+                n++;
+                String file = String.format("images/fig-%02d-%s.png", n, e.template());
+                var r = templates.render(e.template(), mapper.readTree(e.params()), out.resolve(file));
+                if (n > 1) {
+                    md.append("\n\n");
+                }
+                md.append("::: {.problem num=\"").append(n).append("\" type=\"short\" space=\"0.5cm\"}\n")
+                        .append(com.mathworksheet.worksheet.manuscript.ManuscriptEscaper.escapeLabel(
+                                e.template() + ": " + e.title() + " (" + r.widthCm() + "cm)"))
+                        .append("\n\n![](").append(file).append("){width=").append(r.widthCm()).append("cm}\n:::");
+                System.out.println(file + "  " + r.widthPx() + "×" + r.heightPx() + "px  " + r.widthCm() + "cm");
+            }
+            Files.writeString(out.resolve("figures.md"), md.append('\n').toString());
+        } catch (IOException e) {
+            throw new IllegalStateException("파일을 쓸 수 없습니다: " + out, e);
+        }
+        System.out.println("원고: " + out.resolve("figures.md"));
         return 0;
     }
 

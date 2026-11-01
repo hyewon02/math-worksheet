@@ -1,13 +1,16 @@
 --[[
 문제지 Lua 필터 (설계서 8장 "문제지 생성 순서" 3, docs/manuscript-format.md "Lua 필터가 하는 일")
 
-입력: 원고 마크다운(difficulty / problem / choices / choices.image / bogi / answer / explanation / rubric / group 구역)
+입력: 원고 마크다운(difficulty / section / problem / typelabel / choices / choices.image / bogi / answer / explanation /
+      rubric / group 구역). section(회차 제목)·typelabel(유형 이름)은 v2 5단계 유형 연습지용.
 출력: 형식 파일의 필수 스타일(custom-style)을 입힌 블록
 
 지키는 것
   - 본문 글자(Str, Math, Image, Table 내용)는 바꾸지 않는다.
     붙이는 것은 번호, Word 탭, <보 기> 제목, 정답 줄, 정답표, 빈 공간, 정답지의 "변형"·"해설"·표 머리 글자뿐이다.
   - 학생용에서는 explanation·rubric 구역을 지운다. difficulty(띠 그래프·난이도 표)는 학생용·정답지 모두 넣는다.
+  - section → SectionTitle 단락(둘째 회차부터 앞에 쪽 나눔), typelabel → 번호 줄 위 TypeLabel 단락. 학생용·정답지 모두.
+    정답지의 빠른 정답표는 회차마다 따로(회차 제목 Answer 단락 + 표).
   - 줄을 나누는 위치의 SoftBreak(원고의 줄바꿈)는 단락 경계나 Word 탭으로 바뀐다(공백 문자만 영향).
 
 정답지: pandoc ... -M answers=true
@@ -27,7 +30,8 @@ local CHOICES5_MAX = 9
 local CHOICES3_MAX = 15
 
 local ANSWERS = false
-local answer_rows = {}            -- 정답표: { num=, inlines=, source= }
+local answer_rows = {}            -- 정답표: { num=, inlines=, source=, section= }
+local sections = {}               -- 유형 연습지 회차 제목(인라인 목록). answer_rows의 section은 이 목록의 번호(앞이면 0)
 
 local TAB = function() return pandoc.RawInline('openxml', '<w:r><w:tab/></w:r>') end
 
@@ -453,8 +457,21 @@ local function make_rubric(div)
   return out
 end
 
--- problem 구역 → 블록 목록
-local function make_problem(div, keep_after)
+-- 유형 이름(유형 연습지): 문제 위 TypeLabel 단락(테두리 작은 글씨, 다음 단락과 함께). 원고는 problem 맨 앞 ::: typelabel
+local function make_type_label(div)
+  local out = pandoc.List()
+  for _, line in ipairs(split_lines(div.content)) do
+    out:insert(styled_div('TypeLabel', { pandoc.Para(line) }))
+  end
+  return out
+end
+
+local function is_type_label(b)
+  return b.t == 'Div' and b.classes:includes('typelabel')
+end
+
+-- problem 구역 → 블록 목록. label_done이면 유형 이름을 이미 앞(묶음 공통 지문 위)에 놓았다
+local function make_problem(div, keep_after, label_done)
   local num = div.attributes['num'] or '?'
   local source = div.attributes['source']
   local space_cm = parse_cm(div.attributes['space'])
@@ -473,11 +490,16 @@ local function make_problem(div, keep_after)
       end
     end
   end
-  table.insert(answer_rows, { num = num, inlines = answer_inlines, source = source })
+  table.insert(answer_rows, { num = num, inlines = answer_inlines, source = source, section = #sections })
   local correct = choice_index(answer_inlines)
 
   local out = pandoc.List()
   local numbered = false
+  if not label_done then
+    for _, b in ipairs(div.content) do
+      if is_type_label(b) then out:extend(make_type_label(b)) end
+    end
+  end
 
   local function problem_para(inlines, is_math)
     local content = pandoc.List()
@@ -492,7 +514,9 @@ local function make_problem(div, keep_after)
   end
 
   for _, b in ipairs(div.content) do
-    if b.t == 'Div' and b.classes:includes('choices') and b.classes:includes('image') then
+    if is_type_label(b) then
+      -- 맨 앞에서 이미 넣었다
+    elseif b.t == 'Div' and b.classes:includes('choices') and b.classes:includes('image') then
       -- 그림형 보기(설계서 9장): 보기 영역 전체가 그림 1장. 번호·배치는 그림 속 원본 그대로이므로
       -- 보기 배치 계산·정답 강조를 하지 않고 그림 단락(Figure: 가운데, 다음 단락과 함께)으로 둔다.
       if not numbered then problem_para({}, false) end
@@ -562,12 +586,18 @@ local function make_group(div)
   for _, b in ipairs(div.content) do
     if b.t == 'Div' and b.classes:includes('problem') then table.insert(problems, b) end
   end
+  -- 첫 하위 문제의 유형 이름은 공통 지문 위에 놓는다(유형 이름이 묶음 전체의 머리가 되게)
+  if #problems > 0 then
+    for _, pb in ipairs(problems[1].content) do
+      if is_type_label(pb) then out:extend(make_type_label(pb)) end
+    end
+  end
   local labeled = false
   local done = 0
   for _, b in ipairs(div.content) do
     if b.t == 'Div' and b.classes:includes('problem') then
       done = done + 1
-      out:extend(make_problem(b, done < #problems))
+      out:extend(make_problem(b, done < #problems, done == 1))
     elseif is_image_para(b) then
       out:insert(styled_div('Figure', { pandoc.Para(b.content) }))
     elseif b.t == 'Para' or b.t == 'Plain' then
@@ -594,7 +624,7 @@ end
 -- 정답표(정답지 첫 쪽)
 ------------------------------------------------------------------------
 
-local function answer_table()
+local function answer_table(answer_rows)
   local pairs_per_row = 2
   local aligns, widths, headers = {}, {}, {}
   for _ = 1, pairs_per_row do
@@ -650,24 +680,35 @@ local function make_difficulty(div)
   if #entries == 0 then return out end
 
   -- 한 줄에 10문항: "번호" 행과 "난이도" 행을 번갈아 둔다(2단 한 칸 너비 안에 들어가게)
-  local per_row = math.min(DIFFICULTY_PER_ROW, #entries)
-  local label_w = 0.16
+  -- 유형 연습지는 회차마다 번호가 1부터 다시 시작한다: 번호가 1로 돌아가면 표의 새 줄에서 시작한다
+  local segments = { {} }
+  for k, e in ipairs(entries) do
+    if k > 1 and e.num == '1' then table.insert(segments, {}) end
+    table.insert(segments[#segments], e)
+  end
+  local longest = 0
+  for _, seg in ipairs(segments) do longest = math.max(longest, #seg) end
+  local per_row = math.min(DIFFICULTY_PER_ROW, longest)
+  -- 머리 칸 "난이도"가 "난이 / 도"로 나뉘지 않는 너비(단 8.2cm × 0.19 ≈ 1.56cm, 칸 여백은 형식 파일에서 0.07cm)
+  local label_w = 0.19
   local aligns, widths = { pandoc.AlignCenter }, { label_w }
   for _ = 1, per_row do
     table.insert(aligns, pandoc.AlignCenter)
     table.insert(widths, (TABLE_RATIO - label_w) / per_row)
   end
   local rows = {}
-  for start = 1, #entries, per_row do
-    local nums = { cell({ pandoc.Strong({ pandoc.Str('번호') }) }) }
-    local levels = { cell({ pandoc.Strong({ pandoc.Str('난이도') }) }) }
-    for k = start, start + per_row - 1 do
-      local e = entries[k]
-      table.insert(nums, cell(e and { pandoc.Str(e.num) } or {}))
-      table.insert(levels, cell(e and { pandoc.Str(e.level) } or {}))
+  for _, seg in ipairs(segments) do
+    for start = 1, #seg, per_row do
+      local nums = { cell({ pandoc.Strong({ pandoc.Str('번호') }) }) }
+      local levels = { cell({ pandoc.Strong({ pandoc.Str('난이도') }) }) }
+      for k = start, start + per_row - 1 do
+        local e = seg[k]
+        table.insert(nums, cell(e and { pandoc.Str(e.num) } or {}))
+        table.insert(levels, cell(e and { pandoc.Str(e.level) } or {}))
+      end
+      table.insert(rows, nums)
+      table.insert(rows, levels)
     end
-    table.insert(rows, nums)
-    table.insert(rows, levels)
   end
   local tbl = pandoc.utils.from_simple_table(pandoc.SimpleTable({}, aligns, widths, {}, rows))
   tbl.attr = pandoc.Attr('', {}, { { 'custom-style', 'DifficultyTable' } })
@@ -684,12 +725,25 @@ function Pandoc(doc)
   CHOICES5_MAX = tonumber(doc.meta['choices5-max'] and pandoc.utils.stringify(doc.meta['choices5-max'])) or CHOICES5_MAX
   CHOICES3_MAX = tonumber(doc.meta['choices3-max'] and pandoc.utils.stringify(doc.meta['choices3-max'])) or CHOICES3_MAX
   answer_rows = {}
+  sections = {}
 
   local body = pandoc.List()
   local difficulty = pandoc.List()
   for _, b in ipairs(doc.blocks) do
     if b.t == 'Div' and b.classes:includes('difficulty') then
       difficulty:extend(make_difficulty(b))
+    elseif b.t == 'Div' and b.classes:includes('section') then
+      -- 유형 연습지 회차 제목: 둘째 회차부터는 새 쪽에서 시작한다(앞에 문제가 있을 때만)
+      if #answer_rows > 0 then
+        body:insert(pandoc.RawBlock('openxml', '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'))
+      end
+      local title = pandoc.List()
+      for _, line in ipairs(split_lines(b.content)) do
+        if #title > 0 then title:insert(pandoc.Space()) end
+        title:extend(line)
+      end
+      table.insert(sections, title)
+      body:insert(styled_div('SectionTitle', { pandoc.Para(title) }))
     elseif b.t == 'Div' and b.classes:includes('problem') then
       body:extend(make_problem(b, false))
     elseif b.t == 'Div' and b.classes:includes('group') then
@@ -702,7 +756,21 @@ function Pandoc(doc)
   if ANSWERS then
     local head = pandoc.List()
     head:insert(styled_div('Answer', { pandoc.Para({ pandoc.Str('빠른'), pandoc.Space(), pandoc.Str('정답표') }) }))
-    head:insert(answer_table())
+    if #sections == 0 then
+      head:insert(answer_table(answer_rows))
+    else
+      -- 유형 연습지: 회차마다 번호가 1부터라 회차 제목(Answer 단락) 아래 표를 따로 둔다
+      for s = 0, #sections do
+        local rows = {}
+        for _, r in ipairs(answer_rows) do
+          if r.section == s then table.insert(rows, r) end
+        end
+        if #rows > 0 then
+          if s > 0 then head:insert(styled_div('Answer', { pandoc.Para(sections[s]) })) end
+          head:insert(answer_table(rows))
+        end
+      end
+    end
     head:insert(pandoc.RawBlock('openxml', '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'))
     head:extend(body)
     body = head

@@ -109,12 +109,35 @@ public class Worksheet {
      * 같은 묶음의 문제는 붙어 있어야 한다. 공통 지문이 한 번만 나오기 때문이다.
      */
     public void arrange(List<WorksheetItem> ordered, List<SpaceSize> spaces) {
+        arrange(ordered, spaces, null);
+    }
+
+    /**
+     * @param labels 문항별 회차 제목·유형 이름(유형 연습지, spaces와 같은 순서). null이면 모두 지운다
+     */
+    public void arrange(List<WorksheetItem> ordered, List<SpaceSize> spaces, List<ItemLabel> labels) {
         items.retainAll(ordered);
         items.sort((a, b) -> Integer.compare(ordered.indexOf(a), ordered.indexOf(b)));
         for (int i = 0; i < items.size(); i++) {
-            items.get(i).place(i + 1, spaces.get(ordered.indexOf(items.get(i))));
+            int at = ordered.indexOf(items.get(i));
+            items.get(i).place(i + 1, spaces.get(at));
+            ItemLabel label = labels == null ? ItemLabel.NONE : labels.get(at);
+            items.get(i).label(label.sectionTitle(), label.typeLabel());
         }
         checkGroupsContiguous();
+        checkSectionsOutsideGroups();
+    }
+
+    /** 회차 제목은 묶음 문제 사이에 넣을 수 없다(공통 지문이 두 회차에 걸치게 되므로). 묶음의 첫 문제에는 넣을 수 있다 */
+    public void checkSectionsOutsideGroups() {
+        for (int i = 1; i < items.size(); i++) {
+            ProblemSnapshot.GroupSnapshot prev = items.get(i - 1).getSnapshot().group();
+            ProblemSnapshot.GroupSnapshot group = items.get(i).getSnapshot().group();
+            if (items.get(i).getSectionTitle() != null && prev != null && group != null
+                    && Objects.equals(prev.groupId(), group.groupId())) {
+                throw ApiException.badRequest("묶음 문제 중간에는 회차 제목을 넣을 수 없습니다. 묶음의 첫 문제에 넣어 주세요.");
+            }
+        }
     }
 
     public void checkGroupsContiguous() {

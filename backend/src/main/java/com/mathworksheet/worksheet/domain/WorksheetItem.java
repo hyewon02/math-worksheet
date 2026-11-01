@@ -52,6 +52,14 @@ public class WorksheetItem {
     @Column(name = "snapshot_version", nullable = false)
     private long snapshotVersion;
 
+    /** 이 문항 앞에 넣을 회차 제목(예: "유사문제 1회"). 있으면 문제 번호가 1부터 다시 시작한다. 없으면 null */
+    @Column(name = "section_title", length = 100)
+    private String sectionTitle;
+
+    /** 문제 위 테두리 안 작은 글씨의 유형 이름. 없으면 null */
+    @Column(name = "type_label", length = 200)
+    private String typeLabel;
+
     protected WorksheetItem() {
     }
 
@@ -73,10 +81,22 @@ public class WorksheetItem {
         this.spaceSize = spaceSize;
     }
 
+    /** 유형 연습지 배치(회차 제목·유형 이름). 빈 글자는 없음(null)으로 저장한다 */
+    void label(String sectionTitle, String typeLabel) {
+        this.sectionTitle = blankToNull(sectionTitle);
+        this.typeLabel = blankToNull(typeLabel);
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.strip();
+    }
+
     WorksheetItem copyTo(Worksheet other) {
         WorksheetItem copy = new WorksheetItem(other, snapshot, spaceSize);
         copy.problemId = problemId;
         copy.sortOrder = sortOrder;
+        copy.sectionTitle = sectionTitle;
+        copy.typeLabel = typeLabel;
         return copy;
     }
 
@@ -102,5 +122,13 @@ public class WorksheetItem {
 
     public long getSnapshotVersion() {
         return snapshotVersion;
+    }
+
+    public String getSectionTitle() {
+        return sectionTitle;
+    }
+
+    public String getTypeLabel() {
+        return typeLabel;
     }
 }

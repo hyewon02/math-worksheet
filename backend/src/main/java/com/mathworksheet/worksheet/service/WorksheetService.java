@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.mathworksheet.common.ApiException;
 import com.mathworksheet.problem.domain.Problem;
 import com.mathworksheet.problem.repository.ProblemRepository;
+import com.mathworksheet.worksheet.domain.ItemLabel;
 import com.mathworksheet.worksheet.domain.SpaceSize;
 import com.mathworksheet.worksheet.domain.Template;
 import com.mathworksheet.worksheet.domain.Worksheet;
@@ -132,6 +133,7 @@ public class WorksheetService {
 
         List<WorksheetItem> ordered = new ArrayList<>();
         List<SpaceSize> spaces = new ArrayList<>();
+        List<ItemLabel> labels = new ArrayList<>();
         Set<Long> seenProblems = new HashSet<>();
         for (ItemRequest r : requested) {
             SpaceSize space = r.space() == null ? SpaceSize.NORMAL : r.space();
@@ -149,8 +151,9 @@ public class WorksheetService {
             }
             ordered.add(item);
             spaces.add(space);
+            labels.add(new ItemLabel(r.sectionTitle(), r.typeLabel()));
         }
-        worksheet.arrange(ordered, spaces);
+        worksheet.arrange(ordered, spaces, labels);
     }
 
     /** 새로 담을 수 있는 것은 제외하지 않은 문제뿐이다 */
@@ -188,8 +191,11 @@ public class WorksheetService {
             Problem problem = current.get(item.getProblemId());
             // 화면의 "문제은행에서 빠짐" 표시: 문제가 없거나 제외됨(스냅샷으로 그대로 다시 만들 수 있다)
             boolean deleted = problem == null || !problem.isUsable();
+            if (item.getSectionTitle() != null) {
+                number = 1;   // 유형 연습지: 회차 제목이 나오면 번호를 1부터 다시(원고 조립과 같은 규칙)
+            }
             items.add(new ItemView(item.getId(), number++, item.getProblemId(), item.getSpaceSize(),
-                    isOutdated(item, current), deleted, item.getSnapshot()));
+                    isOutdated(item, current), deleted, item.getSnapshot(), item.getSectionTitle(), item.getTypeLabel()));
         }
         return new WorksheetView(w.getId(), w.getNumber(), w.getTitle(), w.getDate(), templateView(w.getTemplate()),
                 w.getVersion(), w.getDuplicatedFromId(), w.getCreatedAt(), w.getUpdatedAt(), items);

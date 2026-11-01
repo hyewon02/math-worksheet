@@ -180,6 +180,36 @@ class WorksheetApiTest {
                 .andExpect(jsonPath("$[0].templateName").value("내신형 2단"));
     }
 
+    @Test
+    void 회차_제목과_유형_이름을_저장하고_회차마다_번호를_1부터_다시_매긴다() throws Exception {
+        String body = json.writeValueAsString(Map.of("title", "유형 연습", "templateId", templateId, "items", List.of(
+                Map.of("problemId", ids.get(0), "sectionTitle", "유사문제 1회", "typeLabel", "최솟값 구하기"),
+                Map.of("problemId", ids.get(1)),
+                Map.of("problemId", ids.get(2), "sectionTitle", "유사문제 2회", "typeLabel", "  "),
+                Map.of("problemId", ids.get(3)))));
+
+        JsonNode ws = read(mvc.perform(post("/api/worksheets").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.items[0].sectionTitle").value("유사문제 1회"))
+                .andExpect(jsonPath("$.items[0].typeLabel").value("최솟값 구하기"))
+                .andExpect(jsonPath("$.items[1].sectionTitle").doesNotExist())
+                .andExpect(jsonPath("$.items[2].typeLabel").doesNotExist())
+                .andExpect(jsonPath("$.items[1].number").value(2))
+                .andExpect(jsonPath("$.items[2].number").value(1))
+                .andExpect(jsonPath("$.items[3].number").value(2)));
+
+        // 다시 저장할 때 칸을 빼면 지워진다
+        String update = json.writeValueAsString(Map.of("title", "유형 연습", "templateId", templateId,
+                "version", ws.get("version").asLong(),
+                "items", List.of(Map.of("itemId", ws.at("/items/0/itemId").asLong()),
+                        Map.of("itemId", ws.at("/items/2/itemId").asLong(), "sectionTitle", "유사문제 2회"))));
+        mvc.perform(put("/api/worksheets/{id}", ws.get("id").asLong()).contentType(MediaType.APPLICATION_JSON).content(update))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].sectionTitle").doesNotExist())
+                .andExpect(jsonPath("$.items[1].sectionTitle").value("유사문제 2회"))
+                .andExpect(jsonPath("$.items[1].number").value(1));
+    }
+
     private JsonNode create(List<Long> problemIds) throws Exception {
         return read(mvc.perform(post("/api/worksheets").contentType(MediaType.APPLICATION_JSON)
                 .content(request("시험", problemIds, null))).andExpect(status().isCreated()));

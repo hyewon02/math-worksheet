@@ -14,7 +14,7 @@ py .claude/skills/docx-build/scripts/build_template.py            # → workshee
 py .claude/skills/docx-build/scripts/build_template.py 다른경로.docx
 ```
 
-- Pandoc 기본 reference.docx에서 시작해 styles.xml(필수 스타일 16개)·settings.xml·document.xml(스타일 견본 + 구역 설정)·머리말 2개·꼬리말 2개를 바꿔 끼운다. 표준 라이브러리만 쓴다.
+- Pandoc 기본 reference.docx에서 시작해 styles.xml(필수 스타일 18개)·settings.xml·document.xml(스타일 견본 + 구역 설정)·머리말 2개·꼬리말 2개를 바꿔 끼운다. 표준 라이브러리만 쓴다.
 - 치수(여백, 단 너비, 번호 칸, 보기 탭 위치)는 스크립트 위쪽 상수에 있다. 바꾸면 `worksheet.lua`의 `BODY_TWIP`, `COLUMN_TWIP`도 맞춘다.
 - 형식 파일은 손으로 Word에서 고치지 말고 스크립트를 고쳐 다시 만든다(빈칸이 run 여러 개로 쪼개지는 것을 막기 위해).
 
@@ -57,6 +57,8 @@ pandoc -f markdown+tex_math_single_backslash \
 | explanation | 학생용: 제거. 정답지: 정답 줄 아래 `Explanation` 단락(줄마다, 첫 줄 앞 굵은 "해설") |
 | rubric | 학생용: 제거. 정답지: `Rubric` 표("기준 - 30%" 줄이면 채점 기준/배점 2칸). Java `TableKeepTogether`는 이 표를 행끼리만 묶는다(뒤 풀이 공간과 묶지 않음) |
 | variant="true" | 정답지만 번호 탭 뒤 작은 위첨자 "변형"(ProblemNumber) |
-| difficulty | 학생용·정답지 모두 첫 쪽 맨 위: 띠 그래프 `Figure` + `DifficultyTable`(한 줄 10문항, 번호/난이도 행). 정답지는 빠른 정답표보다 앞 |
+| difficulty | 학생용·정답지 모두 첫 쪽 맨 위: 띠 그래프 `Figure` + `DifficultyTable`(한 줄 10문항, 번호/난이도 행, 번호가 1로 돌아가면 새 줄). 정답지는 빠른 정답표보다 앞 |
+| section | 유형 연습지 회차 제목 `SectionTitle`(둘째 회차부터 앞에 쪽 나눔). 정답지 빠른 정답표는 회차마다 따로 |
+| typelabel | 유형 이름 `TypeLabel`을 번호 줄 위에(묶음 첫 문제면 공통 지문 위) |
 
 자세한 OOXML 메모: [references/ooxml-notes.md](references/ooxml-notes.md)

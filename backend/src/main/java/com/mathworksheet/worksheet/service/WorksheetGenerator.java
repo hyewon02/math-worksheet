@@ -152,7 +152,8 @@ public class WorksheetGenerator {
     private Prepared prepare(Long id) {
         Worksheet w = worksheets.find(id);
         Template t = w.getTemplate();
-        List<Item> items = w.getItems().stream().map(i -> new Item(i.getSnapshot(), i.getSpaceSize())).toList();
+        List<Item> items = w.getItems().stream()
+                .map(i -> new Item(i.getSnapshot(), i.getSpaceSize(), i.getSectionTitle(), i.getTypeLabel())).toList();
         return new Prepared(w.getId(), w.getNumber(), w.getTitle(), w.getDate(),
                 paths.templates().resolve(t.getFilePath()), t.toSettings(),
                 new Layout(t::baseSpace, t.getColumnWidth()), items);

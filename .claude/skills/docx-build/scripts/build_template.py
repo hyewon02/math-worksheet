@@ -4,7 +4,7 @@
 설계서 8장 "형식 파일 규격"을 그대로 코드로 옮긴 것이다.
 - 시작점: `pandoc -o x.docx --print-default-data-file reference.docx`
 - A4, 여백 1.8cm, 2단(간격 1cm, 구분선), 첫 쪽 머리말 따로(titlePg)
-- 필수 스타일 16개(이름 = ID, 영문 고정. v2에서 Explanation·Rubric·DifficultyTable 추가)
+- 필수 스타일 18개(이름 = ID, 영문 고정. v2에서 Explanation·Rubric·DifficultyTable, 5단계에서 SectionTitle·TypeLabel 추가)
 - 빈칸 {{학원명}} {{시험제목}} {{날짜}} {{문제지번호}}는 각각 run 하나에 통째로 넣는다.
 
 표준 라이브러리(zipfile, re)만 쓴다. 실행:
@@ -81,7 +81,7 @@ BORDERS_ALL = ('<w:top w:val="single" w:sz="4" w:space="0" w:color="000000"/>'
                '<w:insideV w:val="single" w:sz="4" w:space="0" w:color="000000"/>')
 
 
-def tstyle(sid: str, extra: str = "", default: bool = False, rpr: str = "") -> str:
+def tstyle(sid: str, extra: str = "", default: bool = False, rpr: str = "", side_mar: int = 85) -> str:
     d = ' w:default="1"' if default else ""
     # 스타일 속 순서(스키마): pPr → rPr → tblPr → trPr → tcPr → tblStylePr
     return (f'<w:style w:type="table"{d} w:styleId="{sid}">'
@@ -91,14 +91,16 @@ def tstyle(sid: str, extra: str = "", default: bool = False, rpr: str = "") -> s
             + (f'<w:rPr>{rpr}</w:rPr>' if rpr else '') +
             '<w:tblPr><w:jc w:val="center"/><w:tblInd w:w="0" w:type="dxa"/>'
             f'<w:tblBorders>{BORDERS_ALL}</w:tblBorders>'
-            '<w:tblCellMar><w:top w:w="28" w:type="dxa"/><w:left w:w="85" w:type="dxa"/>'
-            '<w:bottom w:w="28" w:type="dxa"/><w:right w:w="85" w:type="dxa"/></w:tblCellMar>'
+            '<w:tblCellMar><w:top w:w="28" w:type="dxa"/>'
+            f'<w:left w:w="{side_mar}" w:type="dxa"/>'
+            f'<w:bottom w:w="28" w:type="dxa"/><w:right w:w="{side_mar}" w:type="dxa"/></w:tblCellMar>'
             '</w:tblPr><w:trPr><w:jc w:val="center"/></w:trPr>'
             f'<w:tcPr><w:vAlign w:val="center"/></w:tcPr>{extra}</w:style>')
 
 
 KEEP = "<w:keepNext/><w:keepLines/>"
 RED_RPR = f'<w:color w:val="{RED}"/>'
+HEAD_FONT = f'<w:rFonts w:ascii="{FONT_HEAD}" w:hAnsi="{FONT_HEAD}" w:eastAsia="{FONT_HEAD}"/>'
 
 REQUIRED_STYLES = [
     # 단락: 문제 본문. 내어쓰기(번호 칸), 쪼개지지 않게, 보기·그림과 함께
@@ -135,8 +137,17 @@ REQUIRED_STYLES = [
     tstyle("Rubric", '<w:tblStylePr w:type="firstRow"><w:rPr><w:b/></w:rPr>'
            '<w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="E7E6E6"/></w:tcPr></w:tblStylePr>',
            rpr='<w:sz w:val="18"/><w:szCs w:val="18"/>'),
-    # 첫 쪽 번호별 난이도 표: 작은 글씨
-    tstyle("DifficultyTable", rpr='<w:sz w:val="17"/><w:szCs w:val="17"/>'),
+    # 첫 쪽 번호별 난이도 표: 작은 글씨. 칸 좌우 여백을 0.07cm로 줄여 머리 칸 "난이도"가 한 줄에 들어가게(10-31 지적)
+    tstyle("DifficultyTable", rpr='<w:sz w:val="17"/><w:szCs w:val="17"/>', side_mar=40),
+    # v2 5단계 유형 연습지. 회차 제목("유사문제 1회"): 굵은 고딕, 아래 굵은 줄, 다음 문제와 함께
+    pstyle("SectionTitle", KEEP + '<w:pBdr><w:bottom w:val="single" w:sz="12" w:space="2" w:color="000000"/></w:pBdr>'
+           '<w:spacing w:before="0" w:after="160"/>',
+           HEAD_FONT + '<w:b/><w:bCs/><w:sz w:val="26"/><w:szCs w:val="26"/>'),
+    # 유형 이름: 문제 위 작은 고딕 글씨, 글자에 붙는 테두리(가는 회색 줄)와 옅은 바탕. 다음 문제와 함께
+    pstyle("TypeLabel", KEEP + '<w:spacing w:before="160" w:after="0"/>',
+           HEAD_FONT + '<w:color w:val="404040"/><w:sz w:val="16"/><w:szCs w:val="16"/>'
+           '<w:bdr w:val="single" w:sz="4" w:space="1" w:color="808080"/>'
+           '<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>'),
 ]
 # "Table"은 Pandoc이 모든 표에 붙이는 기본 표 스타일이라 기존 정의를 바꿔 끼운다.
 TABLE_STYLE = tstyle("Table", default=True)
@@ -178,7 +189,6 @@ def run(text: str, rpr: str = "") -> str:
 
 
 TAB_RUN = "<w:r><w:tab/></w:r>"
-HEAD_FONT = f'<w:rFonts w:ascii="{FONT_HEAD}" w:hAnsi="{FONT_HEAD}" w:eastAsia="{FONT_HEAD}"/>'
 
 
 def part(root: str, body: str) -> str:
@@ -255,6 +265,8 @@ def document(rid: dict[str, str]) -> str:
         para("Explanation", run("Explanation: 해설 요약(작은 글씨)")),
         sample_table("Rubric", [["채점 기준", "배점"], ["Rubric: 식 세우기", "40%"]]),
         sample_table("DifficultyTable", [["번호", "1", "2"], ["난이도", "하", "중"]]),
+        para("SectionTitle", run("SectionTitle: 유사문제 1회")),
+        para("TypeLabel", run("TypeLabel: 도수의 총합이 주어질 때, 도수 구하기")),
     ])
     sect = (f'<w:sectPr>'
             f'<w:headerReference w:type="default" r:id="{rid["hdr2"]}"/>'

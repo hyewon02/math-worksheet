@@ -21,6 +21,10 @@ import com.fasterxml.jackson.databind.JsonNode;
  *       띠 그래프는 글자 비교에서 빼고 "나온 구역"으로만 센다(설계서 8장: 형식만 검사).</li>
  * </ul>
  * 묶음 문제의 공통 지문은 "묶음@첫 하위 문제 번호"를 키로 따로 비교한다.
+ * <p>
+ * 유형 연습지(v2 5단계): 회차 제목({@code ::: section} ↔ SectionTitle 단락)이 나오면 번호가 1부터 다시 시작하므로 그 뒤 문제의
+ * 키는 "회차2/3"(둘째 회차의 3번)이 된다. 회차 제목은 "회차2 제목" 단위로, 유형 이름({@code ::: typelabel} ↔ 번호 줄 위
+ * TypeLabel 단락)은 그 문제의 구역으로 "있는지·어디 있는지"만 본다(글자 비교 안 함). 회차 제목이 없으면 키는 예전과 같다.
  * 수식은 {@code ⟦…⟧}로 감싸 차이를 보여줄 때 수식 구간을 알아볼 수 있게 한다.
  */
 public final class ProblemTextExtractor {
@@ -34,6 +38,19 @@ public final class ProblemTextExtractor {
     public static final String RUBRIC = "채점 기준";
     public static final String DIFFICULTY_TABLE = "난이도 표";
     public static final String DIFFICULTY_BAND = "띠 그래프";
+    public static final String SECTION_TITLE = "회차 제목";
+    public static final String TYPE_LABEL = "유형 이름";
+    static final String SECTION_PREFIX = "회차";
+
+    /** 회차 안 문제의 비교 키. 회차 제목이 없으면(0) 번호 그대로 */
+    static String problemKey(int section, String number) {
+        return section == 0 ? number : SECTION_PREFIX + section + "/" + number;
+    }
+
+    /** 회차 제목 단위의 키 */
+    static String sectionKey(int section) {
+        return SECTION_PREFIX + section + " 제목";
+    }
 
     /** 프로그램이 붙이는 단락 스타일. 비교에서 뺀다(Answer는 따로 정답으로 모은다) */
     static final Set<String> GENERATED_PARAGRAPH_STYLES = Set.of("BogiTitle", "AnswerTable");
@@ -83,13 +100,19 @@ public final class ProblemTextExtractor {
                 units.put(DIFFICULTY_KEY, new Unit("", 0, List.of(), Set.of(DIFFICULTY_BAND, DIFFICULTY_TABLE)));
             }
         }
+        int[] section = {0};
         for (JsonNode block : ast.path("blocks")) {
-            manuscriptBlock(block, units, answers);
+            if ("Div".equals(type(block)) && hasClass(block.path("c").get(0), "section")) {
+                section[0]++;
+                units.put(sectionKey(section[0]), new Unit("", 0, List.of(), Set.of(SECTION_TITLE)));
+                continue;
+            }
+            manuscriptBlock(block, units, answers, section[0]);
         }
         return units;
     }
 
-    private static void manuscriptBlock(JsonNode block, Map<String, Unit> units, boolean answers) {
+    private static void manuscriptBlock(JsonNode block, Map<String, Unit> units, boolean answers, int section) {
         if (!"Div".equals(type(block))) {
             return;
         }
@@ -111,11 +134,13 @@ public final class ProblemTextExtractor {
                     if (answers) {
                         c.sections.add(RUBRIC);
                     }
+                } else if (childAttr != null && hasClass(childAttr, "typelabel")) {
+                    c.sections.add(TYPE_LABEL);
                 } else {
                     c.block(child);
                 }
             }
-            units.put(attribute(attr, "num"), c.unit());
+            units.put(problemKey(section, attribute(attr, "num")), c.unit());
         } else if (hasClass(attr, "group")) {
             Collector stem = new Collector();
             String firstNum = null;
@@ -125,12 +150,12 @@ public final class ProblemTextExtractor {
                     if (firstNum == null) {
                         firstNum = attribute(child.path("c").get(0), "num");
                     }
-                    manuscriptBlock(child, problems, answers);
+                    manuscriptBlock(child, problems, answers, section);
                 } else {
                     stem.block(child);
                 }
             }
-            units.put(GROUP_PREFIX + firstNum, stem.unit());
+            units.put(GROUP_PREFIX + problemKey(section, firstNum), stem.unit());
             units.putAll(problems);
         }
     }
@@ -155,6 +180,10 @@ public final class ProblemTextExtractor {
         Collector answerOwner;
         /** 첫 문제 앞의 난이도 정리에서 나온 구역 */
         final Set<String> difficulty = new LinkedHashSet<>();
+        /** 지금까지 나온 회차 제목 수(유형 연습지). 0이면 키가 번호 그대로다 */
+        int section;
+        /** 번호 줄 위에 유형 이름이 나왔다: 다음에 시작하는 문제의 구역이다 */
+        boolean pendingTypeLabel;
 
         void block(JsonNode block, String style) {
             String t = type(block);
@@ -183,6 +212,17 @@ public final class ProblemTextExtractor {
                 }
             }
             if (style != null && GENERATED_PARAGRAPH_STYLES.contains(style)) {
+                return;
+            }
+            if ("SectionTitle".equals(style)) {
+                // 회차 제목: 앞 문제를 닫고 번호를 새로 센다. 제목 글자는 비교하지 않는다(위치만)
+                finish();
+                section++;
+                units.put(sectionKey(section), new Unit("", 0, List.of(), Set.of(SECTION_TITLE)));
+                return;
+            }
+            if ("TypeLabel".equals(style)) {
+                pendingTypeLabel = true;
                 return;
             }
             if ("Explanation".equals(style)) {
@@ -244,11 +284,15 @@ public final class ProblemTextExtractor {
         void startProblem(String number) {
             finish();
             if (pendingGroup != null) {
-                units.put(GROUP_PREFIX + number, pendingGroup.unit());
+                units.put(GROUP_PREFIX + problemKey(section, number), pendingGroup.unit());
                 pendingGroup = null;
             }
-            currentKey = number;
+            currentKey = problemKey(section, number);
             current = new Collector();
+            if (pendingTypeLabel) {
+                current.sections.add(TYPE_LABEL);
+                pendingTypeLabel = false;
+            }
         }
 
         void finish() {
