@@ -306,8 +306,11 @@ public class BookAiStep {
         StandardUnit small = subs.stream().filter(s -> s.getName().equals(c.subUnit())).findFirst().orElse(null);
         Long typeId = null;
         if (small != null) {
-            SolvingType t = types.findByStandardUnitIdAndName(small.getId(), cut(c.type(), 100))
-                    .orElseGet(() -> types.save(new SolvingType(small.getId(), cut(c.type(), 100), null, false, false)));
+            String name = cut(c.type(), 100);
+            // AI가 목록의 이름을 조금 바꿔 쓰면(예: "다각형의 내각의 크기의 합, 정다각형의 한 내각") 새 유형을 만들지 않고 가까운 기존 유형으로
+            SolvingType t = types.findByStandardUnitIdAndName(small.getId(), name)
+                    .or(() -> closest(types.findByStandardUnitIdIn(List.of(small.getId())), name))
+                    .orElseGet(() -> types.save(new SolvingType(small.getId(), name, null, false, false)));
             typeId = t.getId();
         }
         p.classify(small == null ? null : small.getId(), typeId);
@@ -345,6 +348,55 @@ public class BookAiStep {
         if (!same) {
             p.flag("정답지 답과 AI 풀이가 다름(정답 확인)");
         }
+    }
+
+    /** 이만큼 비슷하면 같은 유형으로 본다(글자 두 개씩 묶음의 겹침 비율) */
+    static final double SAME_TYPE = 0.6;
+
+    /** 같은 소단원 유형 중 이름이 가장 비슷한 것. 한쪽 이름이 다른 쪽을 품거나 비슷함이 기준 이상일 때만 */
+    static java.util.Optional<SolvingType> closest(List<SolvingType> candidates, String name) {
+        String key = normalized(name);
+        SolvingType best = null;
+        double bestScore = 0;
+        for (SolvingType t : candidates) {
+            String other = normalized(t.getName());
+            // 한쪽이 다른 쪽을 품으면 같은 유형(짧은 이름 하나가 모든 이름에 들어가지 않게 6글자 이상일 때만)
+            boolean contains = Math.min(key.length(), other.length()) >= 6 && (key.contains(other) || other.contains(key));
+            double score = contains ? 1.0 : similarity(key, other);
+            if (score > bestScore) {
+                bestScore = score;
+                best = t;
+            }
+        }
+        return bestScore >= SAME_TYPE ? java.util.Optional.ofNullable(best) : java.util.Optional.empty();
+    }
+
+    private static String normalized(String s) {
+        return s.replaceAll("[\\s·,()\\[\\]]", "");
+    }
+
+    /** 글자 두 개씩 묶음(bigram)의 겹침: 2|A∩B|/(|A|+|B|) */
+    static double similarity(String a, String b) {
+        java.util.List<String> x = bigrams(a);
+        java.util.List<String> y = new ArrayList<>(bigrams(b));
+        if (x.isEmpty() || y.isEmpty()) {
+            return a.equals(b) ? 1 : 0;
+        }
+        int common = 0;
+        for (String g : x) {
+            if (y.remove(g)) {
+                common++;
+            }
+        }
+        return 2.0 * common / (x.size() + bigrams(b).size());
+    }
+
+    private static java.util.List<String> bigrams(String s) {
+        java.util.List<String> out = new ArrayList<>();
+        for (int i = 0; i + 1 < s.length(); i++) {
+            out.add(s.substring(i, i + 2));
+        }
+        return out;
     }
 
     // ---------- 공용 ----------
