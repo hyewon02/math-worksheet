@@ -162,7 +162,7 @@ public class ManuscriptAssembler {
             parts.add("::: choices\n" + String.join("\n", lines) + "\n:::");
         }
         if (p.answerEntered()) {
-            parts.add("::: answer\n" + ManuscriptEscaper.escapeLines(p.answer()) + "\n:::");
+            parts.add("::: answer\n" + ManuscriptEscaper.escapeLines(answerMath(p.answer())) + "\n:::");
         }
         // 해설 요약·채점 기준: 정답지에만 나오고(학생용은 Lua 필터가 지운다) 역변환 비교 대상이 아니다
         if (p.explanationSummary() != null && !p.explanationSummary().isBlank()) {
@@ -200,6 +200,33 @@ public class ManuscriptAssembler {
         }
         m.appendTail(out);
         return out.toString();
+    }
+
+    /** 정답 줄 맨 앞 하위 문항 번호("(1) ", "1) ", "1. ", "⑴ ", "① ")와 나머지 */
+    private static final Pattern ANSWER_LINE = Pattern.compile(
+            "^(\\s*(?:\\(\\d+\\)|\\d+\\)|\\d+\\.|[\\u2474-\\u2487]|[\\u2460-\\u2473])\\s+)?(.*?)(\\s*)$");
+    private static final Pattern LATEX_SIGN = Pattern.compile("[\\\\^_{}]");
+
+    /**
+     * 정답지 정답 중 수식 표시 {@code \( \)} 없이 LaTeX만 저장된 줄(예: "72^{\circ}", "20 \text { (개) }")을 원고에서만
+     * {@code \( \)}로 감싼다. 저장된 정답은 그대로다(화면 frontend/src/preview/render.ts answerForDisplay와 같은 규칙을 줄마다 적용).
+     * 줄에 {@code \(}가 이미 있거나 {@code \ ^ _ { }}가 하나도 없으면 그대로 둔다. 하위 문항 번호("(1) ")는 수식 밖에 둔다.
+     */
+    static String answerMath(String answer) {
+        String[] lines = answer.split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
+            if (line.contains("\\(") || line.contains("\\[") || !LATEX_SIGN.matcher(line).find()) {
+                continue;
+            }
+            Matcher m = ANSWER_LINE.matcher(line);
+            if (!m.matches() || m.group(2).isEmpty() || !LATEX_SIGN.matcher(m.group(2)).find()) {
+                continue;
+            }
+            String marker = m.group(1) == null ? "" : m.group(1);
+            lines[i] = marker + "\\(" + m.group(2) + "\\)" + m.group(3);
+        }
+        return String.join("\n", lines);
     }
 
     /** 앞뒤 빈 줄만 걷는다(줄 안 글자는 그대로) */

@@ -52,6 +52,30 @@ class ComparisonNormalizerTest {
     }
 
     @Test
+    void 바로_선_글자_mathrm은_비교에서_뺀다() {
+        // Pandoc docx 읽기가 Word의 바로 선 글자를 \mathrm으로 되살리지 못한다(10-31 사용자 승인)
+        assertThat(ComparisonNormalizer.math("\\overline{\\mathrm{AB}}")).isEqualTo(ComparisonNormalizer.math("\\overline{AB}"));
+        // Word를 거쳐 돌아온 모양과 같아야 한다. 첨자가 붙은 묶음은 중괄호를 남긴다({cm}^3과 cm^3은 뜻이 다르다)
+        assertThat(ComparisonNormalizer.math("84 \\pi\\left(\\mathrm{~cm}^{3}\\right)"))
+                .isEqualTo(ComparisonNormalizer.math("84\\pi\\left( {\\ cm}^{3} \\right)"))
+                .isNotEqualTo(ComparisonNormalizer.math("84\\pi(cm^{3})"));
+        assertThat(ComparisonNormalizer.math("\\mathrm A+\\mathrmB")).isEqualTo(ComparisonNormalizer.math("A+B"));
+    }
+
+    @Test
+    void 수식_안_물결표는_공백이고_bigtriangleup은_triangle이다() {
+        assertThat(ComparisonNormalizer.math("12~cm")).isEqualTo(ComparisonNormalizer.math("12 cm"));
+        assertThat(ComparisonNormalizer.math("\\bigtriangleup ABC")).isEqualTo(ComparisonNormalizer.math("\\triangle\\mathrm{ABC}"));
+    }
+
+    @Test
+    void 새_규칙도_글자가_다르면_불일치로_남긴다() {
+        assertThat(ComparisonNormalizer.math("\\mathrm{AB}")).isNotEqualTo(ComparisonNormalizer.math("AC"));
+        assertThat(ComparisonNormalizer.math("\\triangle ABC")).isNotEqualTo(ComparisonNormalizer.math("\\angle ABC"));
+        assertThat(ComparisonNormalizer.math("\\mathbf{A}")).isNotEqualTo(ComparisonNormalizer.math("A"));
+    }
+
+    @Test
     void 정규화_규칙에_없는_차이는_그대로_남는다() {
         assertThat(ComparisonNormalizer.math("x^{2}")).isNotEqualTo(ComparisonNormalizer.math("x^{3}"));
         assertThat(ComparisonNormalizer.math("\\geq")).isNotEqualTo(ComparisonNormalizer.math("\\ge"));

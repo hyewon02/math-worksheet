@@ -180,6 +180,30 @@ class ManuscriptAssemblerTest {
     }
 
     @Test
+    void 수식_표시_없이_LaTeX만_저장된_정답_줄은_원고에서만_수식으로_감싼다() {
+        assertThat(ManuscriptAssembler.answerMath("72^{\\circ}")).isEqualTo("\\(72^{\\circ}\\)");
+        assertThat(ManuscriptAssembler.answerMath("\\angle x=36^{\\circ}")).isEqualTo("\\(\\angle x=36^{\\circ}\\)");
+        assertThat(ManuscriptAssembler.answerMath("20 \\text { (개) }")).isEqualTo("\\(20 \\text { (개) }\\)");
+        // 하위 문항 번호는 수식 밖에 두고 줄마다 따로 판단한다
+        assertThat(ManuscriptAssembler.answerMath("(1) 72^{\\circ}\n(2) 35개\n(3) \\(x=2\\)"))
+                .isEqualTo("(1) \\(72^{\\circ}\\)\n(2) 35개\n(3) \\(x=2\\)");
+        // 이미 수식 표시가 있거나 LaTeX 기호가 없으면 그대로
+        assertThat(ManuscriptAssembler.answerMath("\\(x=3\\)")).isEqualTo("\\(x=3\\)");
+        assertThat(ManuscriptAssembler.answerMath("②")).isEqualTo("②");
+        assertThat(ManuscriptAssembler.answerMath("27개")).isEqualTo("27개");
+    }
+
+    @Test
+    void 감싼_정답도_번호_이스케이프와_함께_원고에_들어가고_저장된_정답은_그대로다() {
+        ProblemSnapshot p = shortProblem(1L, "각의 크기를 구하시오.", "(1) 72^{\\circ}\n(2) 1179\\left(\\mathrm{~cm}^{3}\\right)");
+
+        String md = assembler.assemble(List.of(item(p, SpaceSize.NORMAL)), layout).markdown();
+
+        assertThat(md).contains("::: answer\n(1\\) \\(72^{\\circ}\\)\n(2\\) \\(1179\\left(\\mathrm{~cm}^{3}\\right)\\)\n:::");
+        assertThat(p.answer()).isEqualTo("(1) 72^{\\circ}\n(2) 1179\\left(\\mathrm{~cm}^{3}\\right)");
+    }
+
+    @Test
     void 번호_표시가_아닌_괄호와_수식은_그대로_둔다() {
         String body = "(1)에서 구한 값을 쓰시오.\n\\(f(1)\\)의 값\n\\[\n(1)\n\\]";
 

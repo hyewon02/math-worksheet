@@ -151,6 +151,38 @@ class AnswerSheetRenderTest {
     }
 
     @Test
+    void 수식_표시_없이_저장된_정답도_정답지에서_수식으로_나오고_역변환_비교를_통과한다() throws Exception {
+        // 실제 책에서 뽑힌 정답 모양(수식 표시 없이 LaTeX만)과 \mathrm·~·\triangle이 든 본문(10-31 인쇄 확인에서 발견)
+        var snapshots = List.of(
+                new com.mathworksheet.worksheet.domain.ProblemSnapshot(1L, 0, com.mathworksheet.problem.domain.ProblemType.SHORT,
+                        "\\(\\triangle \\mathrm{ABC}\\)에서 \\(\\angle x\\)의 크기를 구하시오.", List.of(), "\\angle x=36^{\\circ}",
+                        com.mathworksheet.problem.domain.AnswerStatus.ENTERED, "", List.of(), null),
+                new com.mathworksheet.worksheet.domain.ProblemSnapshot(2L, 0, com.mathworksheet.problem.domain.ProblemType.SHORT,
+                        "부피를 구하시오.", List.of(), "(1) 84 \\pi\\left(\\mathrm{~cm}^{3}\\right)\n(2) 20 \\text { (개) }",
+                        com.mathworksheet.problem.domain.AnswerStatus.ENTERED, "", List.of(), null));
+        var layout = new com.mathworksheet.worksheet.manuscript.ManuscriptAssembler.Layout(
+                t -> new java.math.BigDecimal("3"), new java.math.BigDecimal("8.2"));
+        String markdown = new com.mathworksheet.worksheet.manuscript.ManuscriptAssembler().assemble(snapshots.stream()
+                .map(s -> new com.mathworksheet.worksheet.manuscript.ManuscriptAssembler.Item(s,
+                        com.mathworksheet.worksheet.domain.SpaceSize.NORMAL)).toList(), layout).markdown();
+        Path md = Files.writeString(dir.resolve("raw-answers.md"), markdown);
+        Path out = dir.resolve("out/raw-answers.docx");
+        renderer.render(new WorksheetRenderer.Request(md, dir, template, true,
+                Map.of("학원명", "율현수학", "시험제목", "정답 수식", "날짜", "2026-10-31", "문제지번호", "WS-0004"), out), dir.resolve("work"));
+
+        VerifyReport report = verifier.verify(md, out, dir.resolve("work"), true);
+        assertThat(report.mismatches()).isEmpty();
+        try (XWPFDocument doc = open(out)) {
+            List<XWPFParagraph> answers = doc.getParagraphs().stream().filter(p -> "Answer".equals(p.getStyleID())).toList();
+            assertThat(answers).hasSize(3);   // 빠른 정답표 제목 + 정답 줄 2개
+            for (XWPFParagraph a : answers.subList(1, 3)) {
+                assertThat(a.getCTP().xmlText()).as("정답이 Word 수식(OMML)으로 들어간다").contains("oMath");
+                assertThat(a.getText()).doesNotContain("^{").doesNotContain("\\");
+            }
+        }
+    }
+
+    @Test
     void 난이도가_없는_sample_01은_난이도_정리_없이_예전과_같이_나오고_역변환_비교를_통과한다() throws Exception {
         for (boolean answers : new boolean[] {false, true}) {
             Path docx = render("sample-01", answers);
