@@ -19,7 +19,7 @@ public record AppProperties(Path dataDir, Mathpix mathpix, Pandoc pandoc, String
             pdf = new Pdf(null, null, 0);
         }
         if (llm == null) {
-            llm = new Llm(null, 0, 0);
+            llm = new Llm(null, 0, 0, 0, 0, 0);
         }
     }
 
@@ -58,11 +58,32 @@ public record AppProperties(Path dataDir, Mathpix mathpix, Pandoc pandoc, String
      * @param maxDollarsPerBook 책 한 권 등록의 AI 비용 상한(0이면 2달러)
      * @param maxCallsPerBook   책 한 권 등록의 AI 호출 수 상한(0이면 3000)
      */
-    public record Llm(String apiKey, double maxDollarsPerBook, int maxCallsPerBook) {
+    /**
+     * @param maxDollarsPerBook    책 한 권 AI 비용 상한의 최솟값. 실제 상한은 문제 수 × maxDollarsPerProblem과 큰 쪽
+     *                             (문제집처럼 문제가 많은 책도 중간에 멈추지 않게)
+     * @param maxDollarsPerProblem 문제당 비용 상한(샘플 실측 약 $0.0025, 넉넉히 기본 $0.01)
+     * @param concurrency          문제 AI 처리를 동시에 몇 개씩 부를지(기본 4)
+     * @param maxDollarsPerVariantRun 시험지 하나의 변형 생성 비용 상한(기본 $1)
+     */
+    public record Llm(String apiKey, double maxDollarsPerBook, int maxCallsPerBook, double maxDollarsPerProblem,
+                      int concurrency, double maxDollarsPerVariantRun) {
 
         public Llm {
             maxDollarsPerBook = maxDollarsPerBook <= 0 ? 2.0 : maxDollarsPerBook;
             maxCallsPerBook = maxCallsPerBook <= 0 ? 3000 : maxCallsPerBook;
+            maxDollarsPerProblem = maxDollarsPerProblem <= 0 ? 0.01 : maxDollarsPerProblem;
+            concurrency = concurrency <= 0 ? 4 : concurrency;
+            maxDollarsPerVariantRun = maxDollarsPerVariantRun <= 0 ? 1.0 : maxDollarsPerVariantRun;
+        }
+
+        /** 문제 n개짜리 책의 비용 상한 */
+        public double dollarsFor(int problems) {
+            return Math.max(maxDollarsPerBook, problems * maxDollarsPerProblem);
+        }
+
+        /** 문제 n개짜리 책의 호출 상한(문제당 약 2.6회 실측, 넉넉히 8회) */
+        public int callsFor(int problems) {
+            return Math.max(maxCallsPerBook, problems * 8);
         }
     }
 

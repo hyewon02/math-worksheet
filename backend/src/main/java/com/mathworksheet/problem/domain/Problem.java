@@ -414,6 +414,25 @@ public class Problem {
         return copy;
     }
 
+    /**
+     * AI 변형(설계서 5장 B "변형 문제 생성"): 독립 풀이 검산을 통과한 새 문제. 원본과 구분해 AI_VARIANT로 저장하고
+     * 책·단원·유형·난이도는 원본에서 물려받는다. 원본 영역은 원본 보기용으로만 복사한다. 그림은 호출하는 쪽이 붙인다.
+     * 검산을 통과했으므로 확인 필요를 붙이지 않는다(14장 2단계 결정). 답지에는 "변형" 표시가 남는다.
+     */
+    public Problem aiVariant(String body, List<String> choiceContents) {
+        Problem copy = new Problem(type, body, textbook, grade, page, originalNumber);
+        copy.originProblemId = this.id;
+        choiceContents.forEach(copy::addChoice);
+        regions.forEach(r -> copy.addRegion(r.getBookFileId(), r.getFilePage(), r.getPrintedPage(), r.getX(), r.getY(),
+                r.getWidth(), r.getHeight()));
+        copy.sourceKind = SourceKind.AI_VARIANT;
+        copy.placeInBook(bookId, unitId, sectionId);
+        copy.classify(standardUnitId, typeId);
+        copy.setDifficulty(difficulty, difficultySource);
+        copy.essay = essay;
+        return copy;
+    }
+
     // ---------- 책 등록에서 채우는 정보(설계서 5장 A) ----------
 
     /** 책·단원·구역 위치 */

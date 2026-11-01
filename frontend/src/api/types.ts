@@ -95,6 +95,10 @@ export interface WorksheetItemView {
   outdated: boolean
   problemDeleted: boolean
   snapshot: ProblemSnapshot
+  /** 이 문항 앞의 회차 제목(유형 연습지, 예: 유사문제 1회). 제목이 나오면 번호가 1부터 */
+  sectionTitle?: string | null
+  /** 문제 위 유형 이름 */
+  typeLabel?: string | null
 }
 
 export interface WorksheetView {
@@ -173,4 +177,28 @@ export interface SelectResult {
 export interface Swapped {
   id: number | null
   note: string | null
+}
+
+/** 유형 변형 연습지의 대표 문제 한 줄 */
+export interface Representative {
+  typeId: number
+  typeName: string
+  standardUnit: string | null
+  representativeType: boolean
+  problemId: number
+  alternatives: number[]
+  problems: number
+  hasFigure: boolean
+  check: boolean
+}
+
+/** 변형 만들기 작업 진행 상황 */
+export interface VariantJob {
+  id: string
+  state: 'RUNNING' | 'DONE'
+  total: number
+  done: number
+  results: { problemId: number; variantIds: number[]; reused: number; failures: string[] }[]
+  dollars: number
+  stoppedBy: string | null
 }

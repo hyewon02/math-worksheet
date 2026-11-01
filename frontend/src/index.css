@@ -241,3 +241,11 @@ button.answer.active { background: #0969da; color: #fff; border-color: #0969da; 
 .level-table td.level-중 { background: #ddf4ff; }
 .level-table td.level-상 { background: #ffebe9; }
 .simple-row { border-top: 1px solid #eaeef2; padding-top: 4px; }
+
+/* 유형 변형 연습지: 대표 문제 목록, 회차 제목, 유형 이름 */
+.rep-table { width: 100%; border-collapse: collapse; margin: 6px 0; }
+.rep-table th, .rep-table td { border-bottom: 1px solid #eaeef2; padding: 4px 6px; text-align: left; vertical-align: top; }
+.rep-table tr.off { color: #8c959f; }
+.rep-table .compose-preview { max-height: 1.5em; display: block; }
+.section-title { font-weight: 700; font-size: 1.05em; border-bottom: 2px solid #24292f; margin-bottom: 4px; padding-bottom: 2px; }
+.type-label { display: inline-block; border: 1px solid #57606a; border-radius: 999px; padding: 0 8px; font-size: 0.85em; margin-bottom: 2px; }

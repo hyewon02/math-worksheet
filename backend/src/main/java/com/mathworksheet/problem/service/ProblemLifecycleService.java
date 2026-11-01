@@ -102,7 +102,7 @@ public class ProblemLifecycleService {
     }
 
     /** 그림 파일을 새 이름으로 복사한다. 지운 그림 이름은 다시 쓰지 않는다(FigureService와 같은 규칙) */
-    private String copyFigure(Figure f, String prefix) {
+    public String copyFigure(Figure f, String prefix) {
         String marker = null;
         for (int n = 1; marker == null; n++) {
             String candidate = prefix + "_" + n;
@@ -119,7 +119,7 @@ public class ProblemLifecycleService {
     }
 
     /** 그림 표시 [그림:옛이름] → [그림:새이름]. 다른 글자는 그대로 */
-    static String rename(String text, Map<String, String> renamed) {
+    public static String rename(String text, Map<String, String> renamed) {
         if (text == null || renamed.isEmpty()) {
             return text;
         }

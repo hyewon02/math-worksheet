@@ -252,6 +252,106 @@ public final class AiTasks {
                 ruleProblems(p, v), r);
     }
 
+    /**
+     * 시험지용 변형(5단계). 2단계 측정용 {@link #variant}와 달리 상황(소재)도 바꾸고(사용자가 보여 준 학원 유사문제 시험지 방식,
+     * 11-01), 표·자료를 새 숫자로 맞추고, 원문 그림을 보고 그림을 그대로 쓸지·그림 틀로 다시 그릴지·변형할 수 없는지 고른다.
+     *
+     * @param figures         원문 그림 PNG(없으면 빈 목록). 본문의 [그림:…] 표시와 같은 순서
+     * @param templateCatalog 쓸 수 있는 그림 틀 설명(이름·숫자의 뜻·범위). 없으면 빈 문자열
+     */
+    public record SheetVariant(String figureMode, String templateName, String templateParams, String body,
+                               List<String> choices, List<String> answers, int choiceAnswer, String explanation, String rubric,
+                               String changes, List<String> problems, Response response) {
+
+        public boolean impossible() {
+            return "impossible".equals(figureMode);
+        }
+
+        public String joinedAnswer() {
+            return join(answers);
+        }
+    }
+
+    /** @param avoid 이 원본으로 이미 만든 변형 본문(겹치지 않게 숫자·상황을 다르게 고른다) */
+    public SheetVariant sheetVariant(ProblemInput p, String type, List<byte[]> figures, String templateCatalog, List<String> avoid,
+                                     int attempt, String feedback) {
+        ObjectNode schema = schema("""
+                {"type":"object","additionalProperties":false,
+                 "required":["figureMode","templateName","templateParams","body","choices","answers","choiceAnswer","explanation","rubric","changes"],
+                 "properties":{
+                  "figureMode":{"type":"string","enum":["none","reuse","template","impossible"]},
+                  "templateName":{"type":"string"},"templateParams":{"type":"string"},
+                  "body":{"type":"string"},"choices":{"type":"array","items":{"type":"string"}},
+                  "answers":{"type":"array","items":{"type":"string"}},
+                  "choiceAnswer":{"type":"integer"},"explanation":{"type":"string"},
+                  "rubric":{"type":"string"},"changes":{"type":"string"}}}""");
+        StringBuilder u = new StringBuilder();
+        u.append("유형: ").append(type).append('\n');
+        appendProblem(u, p, true);
+        u.append("\n하위 문항 수: ").append(p.subQuestions()).append(p.choice() ? "\n객관식(보기 5개)\n" : "\n주관식\n");
+        if (!figures.isEmpty()) {
+            u.append("\n원문 그림 ").append(figures.size()).append("장을 함께 보냈다(본문의 [그림:…] 표시 순서대로).\n");
+        }
+        u.append("""
+
+                할 일: 같은 유형의 유사 문제를 하나 만든다(중학교 내신 수준).
+                - 묻는 것, 풀이 단계, 하위 문항 구성, 빈칸(□) 형식은 원문과 같게 한다. 하위 문항 수가 같아야 하고 body에 (1), (2)…로 쓴다.
+                - 숫자와 함께 상황(소재·인물·단위)을 바꿔도 된다. 예: 학생들의 독서 시간 → 줄넘기 횟수, 빵집의 판매량 → 도서관의 방문자 수.
+                  문장은 자연스러운 한국어 교과서 문체로 쓴다.
+                - 표(도수분포표 등)나 자료 목록이 있으면 새 숫자로 다시 만들고, 표의 칸·자료의 개수·합계가 서로 맞게 한다(직접 세어 확인).
+                  표는 원문과 같은 LaTeX 표 형식(\\begin{tabular} 등)으로 쓰고, 수식은 \\( \\) 안에 쓴다.
+                - 답은 정수, 간단한 분수, π를 포함한 간단한 식처럼 깔끔한 값이 되게 숫자를 고른다.
+                - 객관식이면 body에는 질문만 쓰고 choices에 보기 5개(정답 포함, 서로 다르고 그럴듯한 오답),
+                  choiceAnswer에 정답 보기 번호(1~5), answers에는 정답 보기의 내용을 쓴다. 주관식이면 choices=[], choiceAnswer=0.
+                - answers에 하위 문항별 답(하위 문항이 없으면 1개). 빈칸이 여러 개인 하위 문항은 빈칸 순서대로 쉼표로 이어 한 칸에 쓴다.
+                  단위가 있으면 붙인다.
+                - explanation은 2~4줄 풀이(최종 답 포함). changes는 원문에서 무엇을 바꿨는지 한 줄.
+                - 서술형이면 rubric에 "단계 - 비율%" 줄(합 100%), 아니면 빈 문자열.
+                - 그림(figureMode):
+                  · none: 원문에 그림이 없다. 그림 없이 풀 수 있게 만든다.
+                  · reuse: 원문 그림을 그대로 써도 맞는 문제다(그림 속 숫자·글자를 바꾸지 않음). body에 원문의 [그림:…] 표시를 같은 자리에 그대로 둔다.
+                  · template: 그림 속 숫자를 바꿔야 하고 아래 그림 틀로 그릴 수 있다. templateName에 틀 이름, templateParams에 틀의
+                    값(JSON 객체를 문자열로), body의 그림 자리에는 [그림:새그림]을 쓴다.
+                  · impossible: 그림 속 숫자를 바꿔야 하는데 맞는 틀이 없다. 이때는 문제를 만들지 않고 body 등은 빈 값으로 둔다.
+                  그림이 없으면 templateName·templateParams는 빈 문자열.
+                - 직접 한 번 풀어서 답이 맞는지 확인하고 낸다.""");
+        u.append("\n\n쓸 수 있는 그림 틀:\n").append(templateCatalog == null || templateCatalog.isBlank() ? "(없음)" : templateCatalog);
+        if (avoid != null && !avoid.isEmpty()) {
+            u.append("\n\n이 원본으로 이미 만든 변형(이것들과 숫자가 겹치지 않게 하고, 가능하면 상황·소재도 다르게 한다):\n");
+            for (int i = 0; i < avoid.size(); i++) {
+                String a = avoid.get(i);
+                u.append(i + 1).append(". ").append(a.length() > 400 ? a.substring(0, 400) + "…" : a).append('\n');
+            }
+        }
+        if (attempt > 1) {
+            u.append("\n\n(").append(attempt).append("번째 시도) 앞 시도는 검산에서 떨어졌다: ").append(feedback)
+                    .append("\n같은 실수를 하지 않게 숫자를 새로 골라 다시 만든다.");
+        }
+        Response r = call(new Request(Purpose.VARIANT, OPUS, SYSTEM, u.toString(), "sheet_variant", schema, 16000, "medium", figures));
+        JsonNode o = r.output();
+        SheetVariant v = new SheetVariant(o.path("figureMode").asText(), o.path("templateName").asText(),
+                o.path("templateParams").asText(), o.path("body").asText(), texts(o.path("choices")), texts(o.path("answers")),
+                o.path("choiceAnswer").asInt(), o.path("explanation").asText(), o.path("rubric").asText(),
+                o.path("changes").asText(), List.of(), r);
+        List<String> problems = v.impossible() ? List.of()
+                : ruleProblems(p, new Variant(v.body(), v.choices(), v.answers(), v.choiceAnswer(), v.explanation(), v.rubric(),
+                        v.changes(), List.of(), r));
+        problems = new ArrayList<>(problems);
+        if (!v.impossible()) {
+            if (v.body().isBlank()) {
+                problems.add("본문이 비어 있음");
+            }
+            if (v.explanation().isBlank()) {
+                problems.add("해설이 비어 있음");
+            }
+            if ("template".equals(v.figureMode()) && v.templateName().isBlank()) {
+                problems.add("그림 틀 이름이 없음");
+            }
+        }
+        return new SheetVariant(v.figureMode(), v.templateName(), v.templateParams(), v.body(), v.choices(), v.answers(),
+                v.choiceAnswer(), v.explanation(), v.rubric(), v.changes(), List.copyOf(problems), r);
+    }
+
     /** 규칙 검사(설계서 5장 확인 필요 기준의 변형 행) */
     static List<String> ruleProblems(ProblemInput p, Variant v) {
         List<String> out = new ArrayList<>();

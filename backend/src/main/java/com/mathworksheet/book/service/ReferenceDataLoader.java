@@ -44,22 +44,40 @@ public class ReferenceDataLoader implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (standardUnits.count() == 0) {
-            int order = 0;
-            int count = 0;
-            for (StandardUnits.Unit u : StandardUnits.load()) {
-                StandardUnit mid = standardUnits.save(new StandardUnit(null, UnitLevel.MID, u.grade(), u.semester(), ++order, u.name()));
-                count++;
-                for (String sub : u.subs()) {
-                    standardUnits.save(new StandardUnit(mid.getId(), UnitLevel.SMALL, u.grade(), u.semester(), ++order, sub));
-                    count++;
+        // 목록에 새로 생긴 단원만 더하고 순서는 목록대로 맞춘다. 이미 있는 단원(문제·유형이 연결됨)은 지우지 않는다
+        List<StandardUnit> existing = standardUnits.findAll();
+        int order = 0;
+        int added = 0;
+        for (StandardUnits.Unit u : StandardUnits.load()) {
+            StandardUnit mid = find(existing, null, UnitLevel.MID, u.grade(), u.name());
+            if (mid == null) {
+                mid = standardUnits.save(new StandardUnit(null, UnitLevel.MID, u.grade(), u.semester(), ++order, u.name()));
+                existing.add(mid);
+                added++;
+            } else {
+                mid.moveTo(++order);
+            }
+            for (String sub : u.subs()) {
+                StandardUnit small = find(existing, mid.getId(), UnitLevel.SMALL, u.grade(), sub);
+                if (small == null) {
+                    existing.add(standardUnits.save(new StandardUnit(mid.getId(), UnitLevel.SMALL, u.grade(), u.semester(), ++order, sub)));
+                    added++;
+                } else {
+                    small.moveTo(++order);
                 }
             }
-            log.info("표준 단원 {}개를 넣었습니다", count);
+        }
+        if (added > 0) {
+            log.info("표준 단원 {}개를 넣었습니다", added);
         }
         if (publishers.findByName(DEFAULT_PUBLISHER).isEmpty()) {
             publishers.save(new Publisher(DEFAULT_PUBLISHER, DEFAULT_SETTINGS, true, null));
         }
+    }
+
+    private static StandardUnit find(List<StandardUnit> list, Long parentId, UnitLevel level, int grade, String name) {
+        return list.stream().filter(s -> s.getLevel() == level && s.getGrade() == grade && s.getName().equals(name)
+                && java.util.Objects.equals(s.getParentId(), parentId)).findFirst().orElse(null);
     }
 
     /** 테스트·개발용: 학년의 소단원 이름 */

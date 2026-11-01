@@ -30,8 +30,20 @@ public interface LlmClient {
      * @param schema     답 JSON 스키마
      * @param effort     생각 깊이(low·medium·high). 현재 모델은 생각을 끌 수 없어 용도별로 정한다
      */
+    /**
+     * @param images 문제 그림(PNG). 변형 생성에서 그림 속 숫자를 읽고 그림 틀을 고를 때만 쓴다. 없으면 빈 목록
+     */
     record Request(Purpose purpose, String model, String system, String user, String schemaName, JsonNode schema,
-                   int maxTokens, String effort) {
+                   int maxTokens, String effort, java.util.List<byte[]> images) {
+
+        public Request {
+            images = images == null ? java.util.List.of() : java.util.List.copyOf(images);
+        }
+
+        public Request(Purpose purpose, String model, String system, String user, String schemaName, JsonNode schema,
+                       int maxTokens, String effort) {
+            this(purpose, model, system, user, schemaName, schema, maxTokens, effort, java.util.List.of());
+        }
     }
 
     /** @param cached 저장본에서 읽었으면 true(비용 0) */

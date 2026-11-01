@@ -93,6 +93,50 @@ public class SelectionService {
         return ProblemPicker.swap(pool, c, inSheet, seed(r.scope()) + r.problemId());
     }
 
+    /**
+     * 유형 변형 연습지의 대표 문제 목록(설계서 5장 B "대표 문제"): 범위 안 유형마다 하나. 정답이 있고 확인 필요가 아닌 문제에서
+     * 난이도 중 → 하 → 상, 기준 교과서 → 다른 교재 순. 나머지는 "다른 문제 보기" 후보로 준다. 대표 유형이 앞에 온다.
+     */
+    @Transactional(readOnly = true)
+    public List<ComposeDtos.Representative> representatives(ComposeDtos.SelectRequest r) {
+        Scope scope = scope(r);
+        Map<Long, List<Candidate>> byType = new java.util.LinkedHashMap<>();
+        scope.candidates().stream().filter(c -> c.typeId() != null)
+                .sorted(java.util.Comparator.comparingInt(Candidate::unitOrder))
+                .forEach(c -> byType.computeIfAbsent(c.typeId(), k -> new ArrayList<>()).add(c));
+        Map<Long, SolvingType> typeById = types.findAllById(byType.keySet()).stream()
+                .collect(Collectors.toMap(SolvingType::getId, Function.identity()));
+        Map<Long, StandardUnit> std = standardUnits.findAllById(typeById.values().stream()
+                .map(SolvingType::getStandardUnitId).toList()).stream()
+                .collect(Collectors.toMap(StandardUnit::getId, Function.identity()));
+        java.util.Comparator<Candidate> best = java.util.Comparator.<Candidate>comparingInt(c -> c.check() ? 1 : 0)
+                .thenComparingInt(c -> switch (c.level()) {
+                    case "중" -> 0;
+                    case "하" -> 1;
+                    default -> 2;
+                })
+                .thenComparingInt(c -> r.baseBookId() != null && c.bookId() == r.baseBookId() ? 0 : 1)
+                .thenComparingInt(Candidate::bookOrder);
+        List<Long> allIds = scope.candidates().stream().map(Candidate::id).toList();
+        Set<Long> withFigure = problems.findAllById(allIds).stream().filter(p -> !p.getFigures().isEmpty())
+                .map(Problem::getId).collect(Collectors.toSet());
+        List<ComposeDtos.Representative> out = new ArrayList<>();
+        for (Map.Entry<Long, List<Candidate>> e : byType.entrySet()) {
+            SolvingType t = typeById.get(e.getKey());
+            if (t == null) {
+                continue;
+            }
+            List<Candidate> sorted = e.getValue().stream().sorted(best).toList();
+            Candidate rep = sorted.getFirst();
+            StandardUnit small = std.get(t.getStandardUnitId());
+            out.add(new ComposeDtos.Representative(t.getId(), t.getName(), small == null ? null : small.getName(),
+                    t.isRepresentative(), rep.id(), sorted.stream().skip(1).limit(10).map(Candidate::id).toList(),
+                    sorted.size(), withFigure.contains(rep.id()), rep.check()));
+        }
+        out.sort(java.util.Comparator.comparing((ComposeDtos.Representative x) -> !x.representativeType()));
+        return out;
+    }
+
     // ---------- 범위와 후보 ----------
 
     record Scope(List<Candidate> candidates, List<Long> simpleIds) {

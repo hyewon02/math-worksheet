@@ -17,6 +17,10 @@ export interface DraftItem {
   groupId: number | null
   outdated?: boolean
   problemDeleted?: boolean
+  /** 이 문항 앞의 회차 제목(유형 연습지). 제목이 나오면 번호가 1부터 다시 */
+  sectionTitle?: string | null
+  /** 문제 위 유형 이름(유형 연습지) */
+  typeLabel?: string | null
 }
 
 export interface ComposeDraft {
@@ -91,13 +95,29 @@ function itemOf(p: ProblemView): DraftItem {
  * 자동으로 고른 문제로 목록을 바꾼다(고른 순서 그대로). 제목·날짜·형식·저장된 문제지 연결은 둔다.
  * 저장된 문제지의 문항은 새 문제로 바뀌므로 문항 id를 남기지 않는다.
  */
-export function replaceWithSelection(d: ComposeDraft, problems: ProblemView[], selection: SelectRequest, simpleIds: number[]): ComposeDraft {
-  return { ...d, items: problems.map(itemOf), selection, simpleIds }
+/** 고른 문제 하나와, 유형 연습지면 회차 제목·유형 이름 */
+export interface Entry {
+  problem: ProblemView
+  sectionTitle?: string | null
+  typeLabel?: string | null
+}
+
+export function replaceWithSelection(d: ComposeDraft, entries: (ProblemView | Entry)[], selection: SelectRequest, simpleIds: number[]): ComposeDraft {
+  const items = entries.map((e) => {
+    const entry: Entry = 'problem' in e ? e : { problem: e }
+    return { ...itemOf(entry.problem), sectionTitle: entry.sectionTitle ?? null, typeLabel: entry.typeLabel ?? null }
+  })
+  return { ...d, items, selection, simpleIds }
 }
 
 /** 다른 문제로 바꾸기: 그 자리에 새 문제(풀이 공간은 그대로) */
 export function replaceAt(d: ComposeDraft, index: number, p: ProblemView): ComposeDraft {
-  return { ...d, items: d.items.map((it, i) => (i === index ? { ...itemOf(p), space: it.space } : it)) }
+  return {
+    ...d,
+    items: d.items.map((it, i) =>
+      i === index ? { ...itemOf(p), space: it.space, sectionTitle: it.sectionTitle, typeLabel: it.typeLabel } : it,
+    ),
+  }
 }
 
 /** 고친 문제의 목록 글자를 새 내용으로 */
@@ -128,12 +148,14 @@ export function setSpace(d: ComposeDraft, index: number, space: SpaceSize): Comp
 export function numbers(d: ComposeDraft): { number: number; groupRange: string | null }[] {
   const out: { number: number; groupRange: string | null }[] = []
   let i = 0
+  let base = 0 // 회차 제목이 나오면 번호를 1부터 다시
   while (i < d.items.length) {
+    if (d.items[i].sectionTitle) base = i
     const g = d.items[i].groupId
     let end = i + 1
-    while (g != null && end < d.items.length && d.items[end].groupId === g) end++
-    const range = end - i > 1 ? `[${i + 1}~${end}]` : null
-    for (let k = i; k < end; k++) out.push({ number: k + 1, groupRange: range })
+    while (g != null && end < d.items.length && d.items[end].groupId === g && !d.items[end].sectionTitle) end++
+    const range = end - i > 1 ? `[${i + 1 - base}~${end - base}]` : null
+    for (let k = i; k < end; k++) out.push({ number: k + 1 - base, groupRange: range })
     i = end
   }
   return out
@@ -169,6 +191,8 @@ export function fromWorksheet(w: WorksheetView): ComposeDraft {
       groupId: it.snapshot.group?.groupId ?? null,
       outdated: it.outdated,
       problemDeleted: it.problemDeleted,
+      sectionTitle: it.sectionTitle ?? null,
+      typeLabel: it.typeLabel ?? null,
     })),
   }
 }
@@ -180,6 +204,13 @@ export function toRequest(d: ComposeDraft) {
     date: d.date || null,
     templateId: d.templateId,
     version: d.version,
-    items: d.items.map((it) => (it.itemId ? { itemId: it.itemId, space: it.space } : { problemId: it.problemId, space: it.space })),
+    items: d.items.map((it) => {
+      // 회차 제목·유형 이름은 있을 때만 보낸다(예전 문제지 요청 모양 그대로)
+      const extra = {
+        ...(it.sectionTitle ? { sectionTitle: it.sectionTitle } : {}),
+        ...(it.typeLabel ? { typeLabel: it.typeLabel } : {}),
+      }
+      return it.itemId ? { itemId: it.itemId, space: it.space, ...extra } : { problemId: it.problemId, space: it.space, ...extra }
+    }),
   }
 }

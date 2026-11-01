@@ -32,5 +32,6 @@ spring:
     locations: classpath:db/migration
   servlet:
     multipart:
-      max-file-size: 30MB
+      # 출판사 책 전체 PDF는 수백 MB가 될 수 있다(문제집)
+      max-file-size: 800MB
       max-request-size: 2GB

@@ -72,6 +72,28 @@ describe('문제지 만들기 초안', () => {
     expect(d.items[1]).toMatchObject({ problemId: 5, space: 'LARGE' })
   })
 
+  it('유형 연습지는 회차 제목에서 번호가 1부터 다시 시작하고, 회차 제목·유형 이름이 저장 요청에 들어간다', () => {
+    const selection = { mode: 'AUTO' as const, baseBookId: 1, unitIds: [2], bookIds: [1], count: null, types: null, difficulty: null, bookCounts: null, seed: null }
+    const d = {
+      ...replaceWithSelection(
+        emptyDraft(),
+        [
+          { problem: problem(11), sectionTitle: '유사문제 1회', typeLabel: '도수 구하기' },
+          { problem: problem(12), typeLabel: '계급의 크기' },
+          { problem: problem(21), sectionTitle: '유사문제 2회', typeLabel: '도수 구하기' },
+          { problem: problem(22) },
+        ],
+        selection,
+        [],
+      ),
+      title: '연습',
+      templateId: 1,
+    }
+    expect(numbers(d).map((n) => n.number)).toEqual([1, 2, 1, 2])
+    expect(toRequest(d).items[0]).toEqual({ problemId: 11, space: 'NORMAL', sectionTitle: '유사문제 1회', typeLabel: '도수 구하기' })
+    expect(toRequest(d).items[3]).toEqual({ problemId: 22, space: 'NORMAL' })
+  })
+
   it('저장 요청은 이미 담긴 문항은 itemId로, 새 문제는 problemId로 보낸다', () => {
     const d = { ...addProblem(emptyDraft(), problem(5)), title: '중간고사', templateId: 1 }
     d.items.unshift({ itemId: 9, problemId: 4, space: 'LARGE', label: '', preview: '', groupId: null })

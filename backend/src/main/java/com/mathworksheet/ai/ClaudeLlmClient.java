@@ -64,7 +64,19 @@ public class ClaudeLlmClient implements LlmClient {
         b.put("model", r.model());
         b.put("max_tokens", r.maxTokens());
         b.put("system", r.system());
-        b.putArray("messages").addObject().put("role", "user").put("content", r.user());
+        ObjectNode message = b.putArray("messages").addObject().put("role", "user");
+        if (r.images().isEmpty()) {
+            message.put("content", r.user());
+        } else {
+            // 그림을 먼저, 글을 뒤에(그림을 보고 답하는 지시가 글에 있다)
+            com.fasterxml.jackson.databind.node.ArrayNode content = message.putArray("content");
+            for (byte[] png : r.images()) {
+                ObjectNode image = content.addObject().put("type", "image");
+                image.putObject("source").put("type", "base64").put("media_type", "image/png")
+                        .put("data", java.util.Base64.getEncoder().encodeToString(png));
+            }
+            content.addObject().put("type", "text").put("text", r.user());
+        }
         ObjectNode config = b.putObject("output_config");
         config.put("effort", r.effort());
         config.putObject("format").put("type", "json_schema").set("schema", apiSchema(r.schema()));

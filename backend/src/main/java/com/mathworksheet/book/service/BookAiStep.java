@@ -7,6 +7,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -85,11 +89,14 @@ public class BookAiStep {
             analyzed.forEach(a -> a.problem().flag("AI 키가 없어 분류·요약을 하지 않음"));
             return new Outcome(false, 0, 0, 0, "AI 키 없음");
         }
-        CachedLlmClient.Budget budget = new CachedLlmClient.Budget(properties.llm().maxCallsPerBook(),
-                properties.llm().maxDollarsPerBook());
+        // 상한은 문제 수에 맞춘다(문제집처럼 문제가 많은 책도 중간에 멈추지 않게)
+        CachedLlmClient.Budget budget = new CachedLlmClient.Budget(properties.llm().callsFor(analyzed.size()),
+                properties.llm().dollarsFor(analyzed.size()));
         AiTasks ai = new AiTasks(new CachedLlmClient(llm, paths.root().resolve("ai-cache"), budget));
         String stopped = null;
         int done = 0;
+        ExecutorService pool = Executors.newFixedThreadPool(properties.llm().concurrency());
+        List<Future<Computed>> futures = new ArrayList<>();
         try {
             Map<Long, List<StandardUnit>> midsByUnit = linkStandardUnits(book);
             Map<Long, List<AiTasks.Typed>> typesByMid = new LinkedHashMap<>();
@@ -98,17 +105,25 @@ public class BookAiStep {
                     typesByMid.computeIfAbsent(mid.getId(), id -> ensureTypes(ai, mid, analyzed));
                 }
             }
+            // AI 호출은 여러 개를 동시에(외부 API 대기 시간이 대부분), DB 반영은 이 스레드에서 책 순서대로
             for (BookAnalyzer.Analyzed a : analyzed) {
+                Prepared prepared = prepare(a, midsByUnit.getOrDefault(a.problem().getUnitId(), List.of()), typesByMid);
+                futures.add(pool.submit(() -> compute(ai, prepared)));
+            }
+            for (int i = 0; i < analyzed.size(); i++) {
                 progress.update(book.getId(), "AI가 분류·요약하는 중 " + (done + 1) + "/" + analyzed.size(), done, analyzed.size());
-                List<StandardUnit> mids = midsByUnit.getOrDefault(a.problem().getUnitId(), List.of());
-                processOne(ai, a, mids, typesByMid);
+                Computed c = await(futures.get(i));
+                apply(analyzed.get(i), c, midsByUnit.getOrDefault(analyzed.get(i).problem().getUnitId(), List.of()));
                 done++;
             }
         } catch (LlmBudgetException e) {
             stopped = e.getMessage();
+            futures.forEach(f -> f.cancel(true));
             for (int i = done; i < analyzed.size(); i++) {
                 analyzed.get(i).problem().flag("AI 처리 안 함(비용 상한)");
             }
+        } finally {
+            pool.shutdownNow();
         }
         log.info("책 {} AI 처리: 문제 {}개, 새 호출 {}회, 저장본 {}회, ${}", book.getTitle(), done, budget.calls(),
                 budget.cachedHits(), String.format("%.3f", budget.dollars()));
@@ -163,9 +178,19 @@ public class BookAiStep {
         return out;
     }
 
-    // ---------- 문제 하나 ----------
+    // ---------- 문제 하나: 준비(DB, 이 스레드) → AI 호출(동시) → 반영(DB, 이 스레드) ----------
 
-    private void processOne(AiTasks ai, BookAnalyzer.Analyzed a, List<StandardUnit> mids, Map<Long, List<AiTasks.Typed>> typesByMid) {
+    /** AI 호출에 필요한 것을 미리 담는다(작업 스레드는 DB를 만지지 않는다) */
+    record Prepared(AiTasks.ProblemInput input, StandardUnits.Unit unit, List<AiTasks.Typed> typed, boolean solvable,
+                    boolean choice) {
+    }
+
+    /** AI 결과. 실패하면 error */
+    record Computed(AiTasks.Classified classified, AiTasks.Summary summary, AiTasks.Quote quote, AiTasks.Solved solved,
+                    String error) {
+    }
+
+    private Prepared prepare(BookAnalyzer.Analyzed a, List<StandardUnit> mids, Map<Long, List<AiTasks.Typed>> typesByMid) {
         Problem p = a.problem();
         AnswerMatcher.Match m = a.match();
         String explanation = explanation(m);
@@ -177,46 +202,107 @@ public class BookAiStep {
                 ? Math.max(1, a.extracted().markers().count()) : 1;
         AiTasks.ProblemInput input = new AiTasks.ProblemInput(String.valueOf(p.getId()), p.textWithChoices(), p.getAnswer(),
                 explanation, p.isEssay(), p.getType() == ProblemType.CHOICE, sub, rubric);
-        try {
-            classify(ai, p, input, mids, typesByMid);
-            if (!explanation.isBlank()) {
-                summarize(ai, p, input);
+        StandardUnits.Unit unit = null;
+        List<AiTasks.Typed> typed = new ArrayList<>();
+        if (!mids.isEmpty()) {
+            List<StandardUnit> subs = subsOf(mids);
+            for (StandardUnit mid : mids) {
+                typed.addAll(typesByMid.getOrDefault(mid.getId(), List.of()));
             }
-            if (p.getAnswer() == null && !explanation.isBlank()) {
-                AiTasks.Quote q = ai.quoteAnswer(input);
-                if (q.valid()) {
-                    BookAnalyzer.setAnswer(p, q.quote());
-                    p.appendAiLog(log("ANSWER_QUOTE", "원문 인용: " + cut(q.quote(), 60)));
-                } else {
-                    p.flag("정답을 찾지 못함(해설에서 확인)");
+            unit = new StandardUnits.Unit(mids.getFirst().getGrade(), mids.getFirst().getSemester() == null ? 0
+                    : mids.getFirst().getSemester(), String.join(" / ", mids.stream().map(StandardUnit::getName).toList()),
+                    subs.stream().map(StandardUnit::getName).toList());
+        }
+        // 그림이 있는 문제는 글만으로 풀 수 없어 독립 풀이를 하지 않는다
+        boolean solvable = !a.hasFigure() && !p.getBodyMarkdown().contains("그림");
+        return new Prepared(input, unit, typed, solvable, p.getType() == ProblemType.CHOICE);
+    }
+
+    /** 작업 스레드: AI만 부른다. 비용 상한은 그대로 던져 전체를 멈춘다 */
+    static Computed compute(AiTasks ai, Prepared w) {
+        AiTasks.ProblemInput input = w.input();
+        boolean hasExplanation = input.explanation() != null && !input.explanation().isBlank();
+        AiTasks.Classified c = null;
+        AiTasks.Summary s = null;
+        AiTasks.Quote q = null;
+        AiTasks.Solved solved = null;
+        try {
+            if (w.unit() != null) {
+                c = ai.classify(input, w.unit(), w.typed(), AiTasks.HAIKU);
+            }
+            if (hasExplanation) {
+                s = ai.summarize(input);
+                if (s.metaTalk()) {
+                    s = ai.summarize(input, 2);
                 }
             }
-            if (p.getAnswer() != null && !a.hasFigure() && !p.getBodyMarkdown().contains("그림")) {
-                verifyBySolving(ai, p, input, sub);
+            if (input.answer() == null && hasExplanation) {
+                q = ai.quoteAnswer(input);
             }
+            boolean answered = input.answer() != null || (q != null && q.valid());
+            if (answered && w.solvable()) {
+                solved = ai.solve(input.body(), List.of(), input.subQuestions());
+            }
+            return new Computed(c, s, q, solved, null);
         } catch (LlmBudgetException e) {
             throw e;
         } catch (LlmException e) {
-            p.flag("AI 처리 실패: " + cut(e.getMessage(), 80));
+            return new Computed(c, s, q, solved, e.getMessage());
         }
     }
 
-    private void classify(AiTasks ai, Problem p, AiTasks.ProblemInput input, List<StandardUnit> mids,
-                          Map<Long, List<AiTasks.Typed>> typesByMid) {
-        if (mids.isEmpty()) {
-            return;
+    private static Computed await(Future<Computed> f) {
+        try {
+            return f.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("AI 처리가 중단되었습니다", e);
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof LlmBudgetException b) {
+                throw b;
+            }
+            if (e.getCause() instanceof RuntimeException r) {
+                throw r;
+            }
+            throw new IllegalStateException(e.getCause());
         }
+    }
+
+    /** 이 스레드: 결과를 문제에 반영(유형 저장 등 DB) */
+    private void apply(BookAnalyzer.Analyzed a, Computed c, List<StandardUnit> mids) {
+        Problem p = a.problem();
+        if (c.classified() != null) {
+            applyClassification(p, c.classified(), subsOf(mids));
+        }
+        if (c.summary() != null) {
+            applySummary(p, c.summary());
+        }
+        if (c.quote() != null) {
+            if (c.quote().valid()) {
+                BookAnalyzer.setAnswer(p, c.quote().quote());
+                p.appendAiLog(log("ANSWER_QUOTE", "원문 인용: " + cut(c.quote().quote(), 60)));
+            } else {
+                p.flag("정답을 찾지 못함(해설에서 확인)");
+            }
+        }
+        if (c.solved() != null && p.getAnswer() != null) {
+            applySolved(p, c.solved());
+        }
+        if (c.error() != null) {
+            p.flag("AI 처리 실패: " + cut(c.error(), 80));
+        }
+    }
+
+    private List<StandardUnit> subsOf(List<StandardUnit> mids) {
         List<StandardUnit> subs = new ArrayList<>();
-        List<AiTasks.Typed> typed = new ArrayList<>();
         for (StandardUnit mid : mids) {
             subs.addAll(standardUnits.findByGradeOrderBySortOrderAsc(mid.getGrade()).stream()
                     .filter(s -> mid.getId().equals(s.getParentId())).toList());
-            typed.addAll(typesByMid.getOrDefault(mid.getId(), List.of()));
         }
-        StandardUnits.Unit unit = new StandardUnits.Unit(mids.getFirst().getGrade(), mids.getFirst().getSemester() == null ? 0
-                : mids.getFirst().getSemester(), String.join(" / ", mids.stream().map(StandardUnit::getName).toList()),
-                subs.stream().map(StandardUnit::getName).toList());
-        AiTasks.Classified c = ai.classify(input, unit, typed, AiTasks.HAIKU);
+        return subs;
+    }
+
+    private void applyClassification(Problem p, AiTasks.Classified c, List<StandardUnit> subs) {
         StandardUnit small = subs.stream().filter(s -> s.getName().equals(c.subUnit())).findFirst().orElse(null);
         Long typeId = null;
         if (small != null) {
@@ -234,11 +320,7 @@ public class BookAiStep {
         p.appendAiLog(log("CLASSIFY", c.subUnit() + " / " + c.type() + " / " + c.difficulty() + (c.simple() ? " / 단순" : "")));
     }
 
-    private void summarize(AiTasks ai, Problem p, AiTasks.ProblemInput input) {
-        AiTasks.Summary s = ai.summarize(input);
-        if (s.metaTalk()) {
-            s = ai.summarize(input, 2);
-        }
+    private void applySummary(Problem p, AiTasks.Summary s) {
         p.setExplanationSummary(s.summary());
         if (p.isEssay() && (p.getRubric() == null || p.getRubric().isBlank()) && !s.rubric().isBlank()) {
             // 정답지에 채점 기준이 없을 때만 AI가 쓴 기준(원본과 구분: AI 기록에 남김)
@@ -251,8 +333,7 @@ public class BookAiStep {
     }
 
     /** 그림 없는 문제: 정답을 보여 주지 않고 풀게 해서 정답지 답과 다르면 확인 필요(10-29 사용자 승인) */
-    private void verifyBySolving(AiTasks ai, Problem p, AiTasks.ProblemInput input, int sub) {
-        AiTasks.Solved s = ai.solve(p.textWithChoices(), List.of(), sub);
+    private void applySolved(Problem p, AiTasks.Solved s) {
         boolean same;
         if (p.getType() == ProblemType.CHOICE) {
             int want = "①②③④⑤".indexOf(p.getAnswer().strip().charAt(0)) + 1;

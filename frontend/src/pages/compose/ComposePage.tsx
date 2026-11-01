@@ -22,6 +22,7 @@ import {
 } from './draft'
 import PreviewCard from './PreviewCard'
 import SelectPanel from './SelectPanel'
+import { failureLines, runVariantJob } from './variants'
 import { useDraft } from './useDraft'
 
 const SPACES: { value: SpaceSize; label: string }[] = [
@@ -174,6 +175,27 @@ export default function ComposePage() {
     }
   }
 
+  /** 변형 문제는 같은 원본의 다른 변형으로(저장된 변형이 있으면 그것, 없으면 새로 만든다) */
+  const swapVariant = async (index: number) => {
+    const v = viewOf(draft.items[index].problemId)
+    if (!v || v.originProblemId == null) return
+    setNotices([`${index + 1}번: 다른 변형을 만드는 중…`])
+    try {
+      const job = await runVariantJob([{ problemId: v.originProblemId, count: 1 }], ids, () => undefined)
+      const id = job.results[0]?.variantIds[0]
+      if (id == null) {
+        setNotices(failureLines(job, () => `${index + 1}번`))
+        return
+      }
+      const p = await api.get<ProblemView>(`/api/problems/${id}`)
+      remember(p)
+      change(replaceAt(draft, index, p))
+      setNotices(job.dollars > 0 ? [`${index + 1}번: 새 변형으로 바꿨습니다(AI 비용 약 $${job.dollars.toFixed(2)}).`] : [])
+    } catch (e) {
+      fail(e)
+    }
+  }
+
   /** 이상 없음(확인 필요 해제) / 제외(문제은행에서도 쓰지 않음, 시험지에서 뺀다) */
   const act = async (index: number, path: 'ok' | 'exclude') => {
     const id = draft.items[index].problemId
@@ -252,9 +274,9 @@ export default function ComposePage() {
 
       <SelectPanel
         hasItems={draft.items.length > 0}
-        onPicked={(problems, request, simpleIds, warnings) => {
-          problems.forEach(remember)
-          change(replaceWithSelection(draft, problems, request, simpleIds))
+        onPicked={(entries, request, simpleIds, warnings) => {
+          entries.forEach((e) => remember(e.problem))
+          change(replaceWithSelection(draft, entries, request, simpleIds))
           setNotices(warnings)
           setSimpleViews(null)
         }}
@@ -317,14 +339,22 @@ export default function ComposePage() {
               <strong className="number">{nums[i].number}.</strong>
               {nums[i].groupRange && <span className="badge">묶음 {nums[i].groupRange}</span>}
               <div className="grow">
+                {it.sectionTitle && <div className="section-title">{it.sectionTitle}</div>}
+                {it.typeLabel && <span className="type-label">{it.typeLabel}</span>}
                 <div className="help">{it.label}</div>
                 <PreviewCard problem={viewOf(it.problemId)} fallback={it.preview} />
                 {it.problemId != null && (
                   <div className="row item-actions">
-                    {draft.selection && (
-                      <button onClick={() => swap(i)} title="같은 단원·유형·난이도에서 다른 문제로">
-                        다른 문제로 바꾸기
+                    {viewOf(it.problemId)?.originProblemId != null ? (
+                      <button onClick={() => swapVariant(i)} title="같은 원본 문제의 다른 변형으로">
+                        다른 변형으로 바꾸기
                       </button>
+                    ) : (
+                      draft.selection && (
+                        <button onClick={() => swap(i)} title="같은 단원·유형·난이도에서 다른 문제로">
+                          다른 문제로 바꾸기
+                        </button>
+                      )
                     )}
                     {viewOf(it.problemId) && <button onClick={() => setEditing(viewOf(it.problemId)!)}>고치기</button>}
                     {isCheck(it.problemId) && <button onClick={() => act(i, 'ok')}>이상 없음</button>}

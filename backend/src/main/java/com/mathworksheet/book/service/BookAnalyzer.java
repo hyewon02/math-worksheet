@@ -257,6 +257,11 @@ public class BookAnalyzer {
 
     /** 최종 답을 정답 칸과 하위 문항별 정답(JSON)에 넣는다. 객관식인데 ①~⑤ 모양이 아니면 정답 칸은 비우고 확인 필요 */
     static void setAnswer(Problem p, String answer) {
+        // 정답이 그림·표(작도, "표시하시오", 표 완성)라 글로는 "(1) (2)"처럼 번호만 남은 경우: 정답으로 넣지 않는다
+        if (onlyNumbers(answer)) {
+            p.flag("정답이 그림·표라 글로 뽑지 못함(답지에서 해설 확인)");
+            return;
+        }
         try {
             p.setAnswers(JSON.writeValueAsString(AnswerCompare.parts(answer)));
         } catch (IOException e) {
@@ -269,7 +274,16 @@ public class BookAnalyzer {
         }
     }
 
-    /** 줄 끝이 "… |"인 줄: Mathpix가 옆 활동 표를 글자로 읽은 조각이 문제 끝에 붙은 경우(실물: 금성 "동위각과 엇각 |") */
+    /** 하위 문항 번호만 있고 답 글자가 없음(예: "(1)\n(2)") */
+    static boolean onlyNumbers(String answer) {
+        if (answer == null || answer.isBlank()) {
+            return true;
+        }
+        List<String> parts = AnswerCompare.parts(answer);
+        return parts.size() > 1 && parts.stream().allMatch(String::isBlank);
+    }
+
+    /** 줄 끝이 "… |"인 줄:Mathpix가 옆 활동 표를 글자로 읽은 조각이 문제 끝에 붙은 경우(실물: 금성 "동위각과 엇각 |") */
     private static final java.util.regex.Pattern TABLE_FRAGMENT = java.util.regex.Pattern.compile("(?m)^[^|\\n]*\\S\\s*\\|\\s*$");
 
     /** 수식 안의 |(절댓값)는 보지 않는다 */

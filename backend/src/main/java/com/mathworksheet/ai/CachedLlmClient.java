@@ -66,7 +66,13 @@ public class CachedLlmClient implements LlmClient {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             String s = String.join("\u0000", r.purpose().name(), r.model(), r.system(), r.user(), r.schemaName(),
                     r.schema().toString(), r.effort(), String.valueOf(r.maxTokens()));
-            return HexFormat.of().formatHex(md.digest(s.getBytes(StandardCharsets.UTF_8))).substring(0, 16);
+            md.update(s.getBytes(StandardCharsets.UTF_8));
+            // 그림이 있으면 그림 내용도 열쇠에 넣는다(그림이 없던 예전 저장본의 열쇠는 그대로)
+            for (byte[] image : r.images()) {
+                md.update((byte) 0);
+                md.update(image);
+            }
+            return HexFormat.of().formatHex(md.digest()).substring(0, 16);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
@@ -78,22 +84,29 @@ public class CachedLlmClient implements LlmClient {
         try {
             if (Files.exists(file)) {
                 JsonNode saved = JSON.readTree(file.toFile());
-                budget.cachedHits++;
+                synchronized (budget) {
+                    budget.cachedHits++;
+                }
                 return new Response(saved.get("output"), saved.path("model").asText(), saved.path("inputTokens").asInt(),
                         saved.path("outputTokens").asInt(), saved.path("millis").asLong(), true);
             }
             if (inner == null) {
                 throw new LlmException("저장된 답이 없습니다(재생 모드, " + r.purpose().label + ")");
             }
-            if (budget.calls >= budget.maxCalls) {
-                throw new LlmBudgetException("이번 실행의 호출 상한(" + budget.maxCalls + "회)에 닿았습니다");
-            }
-            if (budget.dollars >= budget.maxDollars) {
-                throw new LlmBudgetException(String.format("이번 실행의 비용 상한($%.2f)에 닿았습니다", budget.maxDollars));
+            // 여러 문제를 동시에 처리할 때도 상한을 넘지 않게: 호출 전에 자리를 잡아 두고, 끝나면 실제 비용을 더한다
+            synchronized (budget) {
+                if (budget.calls >= budget.maxCalls) {
+                    throw new LlmBudgetException("이번 실행의 호출 상한(" + budget.maxCalls + "회)에 닿았습니다");
+                }
+                if (budget.dollars >= budget.maxDollars) {
+                    throw new LlmBudgetException(String.format("이번 실행의 비용 상한($%.2f)에 닿았습니다", budget.maxDollars));
+                }
+                budget.calls++;
             }
             Response res = inner.call(r);
-            budget.calls++;
-            budget.dollars += res.cost();
+            synchronized (budget) {
+                budget.dollars += res.cost();
+            }
             Files.createDirectories(dir);
             ObjectNode o = JSON.createObjectNode();
             o.put("purpose", r.purpose().name());
@@ -102,7 +115,10 @@ public class CachedLlmClient implements LlmClient {
             o.put("outputTokens", res.outputTokens());
             o.put("millis", res.millis());
             o.set("output", res.output());
-            JSON.writerWithDefaultPrettyPrinter().writeValue(file.toFile(), o);
+            // 임시 파일에 쓰고 옮긴다: 다른 스레드가 반쯤 쓴 파일을 읽지 않게
+            Path tmp = Files.createTempFile(dir, "llm", ".tmp");
+            JSON.writerWithDefaultPrettyPrinter().writeValue(tmp.toFile(), o);
+            Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
             return res;
         } catch (IOException e) {
             throw new UncheckedIOException(e);

@@ -53,6 +53,11 @@ public class StandardUnit {
         this.name = name;
     }
 
+    /** 표준 단원 목록이 바뀌면 순서만 맞춘다(시작할 때 ReferenceDataLoader) */
+    public void moveTo(int sortOrder) {
+        this.sortOrder = sortOrder;
+    }
+
     public Long getId() {
         return id;
     }

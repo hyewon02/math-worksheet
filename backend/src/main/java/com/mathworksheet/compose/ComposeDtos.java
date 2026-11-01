@@ -41,6 +41,21 @@ public final class ComposeDtos {
     public record SelectResult(List<Long> problemIds, int candidates, List<String> warnings, List<Long> simpleIds) {
     }
 
+    /**
+     * 유형 변형 연습지의 대표 문제 한 줄.
+     *
+     * @param alternatives 같은 유형의 다른 문제("다른 문제 보기")
+     * @param hasFigure    그림이 있음(그림 속 숫자를 바꿔야 하는데 맞는 그림 틀이 없으면 변형하지 못할 수 있음)
+     * @param check        대표 문제가 확인 필요(정상 문제가 없음)
+     */
+    public record Representative(Long typeId, String typeName, String standardUnit, boolean representativeType,
+                                 Long problemId, List<Long> alternatives, int problems, boolean hasFigure, boolean check) {
+    }
+
+    /** 변형 만들기 요청: 원본마다 개수. exclude는 지금 시험지에 있는 문제 */
+    public record VariantRequest(List<com.mathworksheet.variant.VariantJobs.Item> items, List<Long> exclude) {
+    }
+
     /** @param inSheet 지금 시험지에 있는 문제 */
     public record SwapRequest(@NotNull SelectRequest scope, @NotNull Long problemId, List<Long> inSheet) {
     }
