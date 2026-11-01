@@ -143,10 +143,23 @@ public class VariantService {
                 lastFailure = feedback;
                 continue;
             }
-            if ("template".equals(v.figureMode()) && !templates.available(v.templateName())) {
-                feedback = "그림 틀 '" + v.templateName() + "'은 없다. 목록에 있는 틀만 쓰거나 impossible을 고른다";
-                lastFailure = feedback;
-                continue;
+            if ("template".equals(v.figureMode())) {
+                // 검산(비용) 전에 그림마다 그려 본다: 없는 틀이거나 값이 틀리면 이유를 알려 주고 다시
+                String wrong = null;
+                for (int i = 0; i < v.templates().size() && wrong == null; i++) {
+                    AiTasks.TemplateFigure t = v.templates().get(i);
+                    if (!templates.available(t.name())) {
+                        wrong = (i + 1) + "번째 그림: 그림 틀 '" + t.name() + "'은 없다. 목록에 있는 틀만 쓰거나 impossible을 고른다";
+                    } else {
+                        String why = templates.check(t.name(), t.params());
+                        wrong = why == null ? null : (i + 1) + "번째 그림(" + t.name() + ") 값이 틀렸다: " + why;
+                    }
+                }
+                if (wrong != null) {
+                    feedback = "그림 틀 값이 틀렸다 — " + wrong;
+                    lastFailure = feedback;
+                    continue;
+                }
             }
             if (!v.problems().isEmpty()) {
                 feedback = String.join(", ", v.problems());
@@ -221,15 +234,18 @@ public class VariantService {
             }
             body = ProblemLifecycleService.rename(body, renamed);
         } else if ("template".equals(v.figureMode())) {
-            String marker = "v" + copy.getId() + "_1";
-            FigureTemplateBridge.Drawn drawn = templates.draw(v.templateName(), v.templateParams(), workDir.resolve(marker + ".png"));
-            try (InputStream in = Files.newInputStream(drawn.file())) {
-                storage.saveFigure(marker, in);
-            } catch (IOException e) {
-                throw new UncheckedIOException("그림을 저장할 수 없습니다", e);
+            for (int i = 0; i < v.templates().size(); i++) {
+                AiTasks.TemplateFigure t = v.templates().get(i);
+                String marker = "v" + copy.getId() + "_" + (i + 1);
+                FigureTemplateBridge.Drawn drawn = templates.draw(t.name(), t.params(), workDir.resolve(marker + ".png"));
+                try (InputStream in = Files.newInputStream(drawn.file())) {
+                    storage.saveFigure(marker, in);
+                } catch (IOException e) {
+                    throw new UncheckedIOException("그림을 저장할 수 없습니다", e);
+                }
+                copy.addFigure(marker, ImageStorage.figurePath(marker), drawn.displayWidth());
+                body = body.replace(AiTasks.TemplateFigure.placeholder(i + 1), "[그림:" + marker + "]");
             }
-            copy.addFigure(marker, ImageStorage.figurePath(marker), drawn.displayWidth());
-            body = body.replace("[그림:새그림]", "[그림:" + marker + "]");
         }
         copy.edit(copy.getType(), body, v.choices(), copy.getPage());
         copy.enterAnswer(g.answer());
@@ -239,7 +255,7 @@ public class VariantService {
             copy.setRubric(v.rubric());
         }
         copy.appendAiLog(LocalDateTime.now().withNano(0) + " VARIANT " + v.response().model() + " · " + g.check()
-                + " · 그림 " + v.figureMode() + (v.templateName().isBlank() ? "" : "(" + v.templateName() + ")")
+                + " · 그림 " + v.figureMode() + (v.templates().isEmpty() ? "" : "(" + v.templateNames() + ")")
                 + " · " + cut(v.changes(), 80));
         problems.flush();
         try {

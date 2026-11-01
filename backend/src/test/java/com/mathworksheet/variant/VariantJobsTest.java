@@ -34,6 +34,7 @@ class VariantJobsTest {
         static volatile String solvedAnswer = "7";
         /** 변형 본문에 붙여 테스트마다 다른 요청이 되게 한다(AI 저장본이 테스트끼리 섞이지 않게) */
         static volatile String tag = "";
+        static volatile String templateParams = "{}";
         static final AtomicInteger variantCalls = new AtomicInteger();
         static final java.util.List<String> variantPrompts = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
         static final AtomicInteger solveCalls = new AtomicInteger();
@@ -50,12 +51,27 @@ class VariantJobsTest {
                     case VARIANT -> {
                         Script.variantCalls.incrementAndGet();
                         Script.variantPrompts.add(r.user());
-                        yield "impossible".equals(Script.figureMode)
-                                ? "{\"figureMode\":\"impossible\",\"templateName\":\"\",\"templateParams\":\"\",\"body\":\"\",\"choices\":[],\"answers\":[],\"choiceAnswer\":0,\"explanation\":\"\",\"rubric\":\"\",\"changes\":\"\"}"
-                                : "{\"figureMode\":\"" + Script.figureMode + "\",\"templateName\":\"\",\"templateParams\":\"\","
-                                        + "\"body\":\"어떤 수에 2를 곱하면 14가 된다. 이 수를 구하시오." + Script.tag + "\",\"choices\":[],\"answers\":[\""
-                                        + Script.variantAnswer + "\"],\"choiceAnswer\":0,\"explanation\":\"x×2=14이므로 x=7이다.\","
-                                        + "\"rubric\":\"\",\"changes\":\"숫자와 상황을 바꿈\"}";
+                        com.fasterxml.jackson.databind.node.ObjectNode o = json.createObjectNode();
+                        boolean impossible = "impossible".equals(Script.figureMode);
+                        boolean template = "template".equals(Script.figureMode);
+                        o.put("figureMode", Script.figureMode);
+                        var figures = o.putArray("templates");
+                        if (template) {
+                            figures.addObject().put("name", "sector").put("params", Script.templateParams);
+                        }
+                        o.put("body", impossible ? "" : (template ? "[그림:새그림1]\n" : "")
+                                + "어떤 수에 2를 곱하면 14가 된다. 이 수를 구하시오." + Script.tag);
+                        o.putArray("choices");
+                        if (impossible) {
+                            o.putArray("answers");
+                        } else {
+                            o.putArray("answers").add(Script.variantAnswer);
+                        }
+                        o.put("choiceAnswer", 0);
+                        o.put("explanation", impossible ? "" : "x×2=14이므로 x=7이다.");
+                        o.put("rubric", "");
+                        o.put("changes", impossible ? "" : "숫자와 상황을 바꿈");
+                        yield o.toString();
                     }
                     case SOLVE -> {
                         Script.solveCalls.incrementAndGet();
@@ -78,6 +94,9 @@ class VariantJobsTest {
     @Autowired
     ProblemRepository problems;
 
+    @Autowired
+    com.mathworksheet.problem.service.ProblemService problemService;
+
     @BeforeEach
     void reset() {
         Script.figureMode = "none";
@@ -86,6 +105,7 @@ class VariantJobsTest {
         Script.variantCalls.set(0);
         Script.solveCalls.set(0);
         Script.variantPrompts.clear();
+        Script.templateParams = "{\"angle\":120,\"radiusLabel\":\"6 cm\",\"angleLabel\":\"120°\"}";
         Script.tag = "#" + System.nanoTime();
     }
 
@@ -192,5 +212,26 @@ class VariantJobsTest {
         assertThat(view.results().getFirst().failures()).hasSize(3);
         assertThat(Script.variantCalls.get()).isEqualTo(1);
         assertThat(view.done()).isEqualTo(3);
+    }
+
+    @Test
+    void 그림_틀을_고르면_코드가_그린_그림을_붙여_저장하고_값이_틀리면_다시_고르게_한다() throws Exception {
+        Script.figureMode = "template";
+        Problem origin = origin("오른쪽 부채꼴의 넓이를 구하시오.(틀)");
+
+        VariantJobs.JobView view = await(jobs.start(List.of(new VariantJobs.Item(origin.getId(), 1)), List.of()));
+
+        long id = view.results().getFirst().variantIds().getFirst();
+        var v = problemService.get(id);
+        assertThat(v.figures()).hasSize(1);
+        assertThat(v.bodyMarkdown()).contains("[그림:" + v.figures().getFirst().marker() + "]").doesNotContain("새그림");
+        assertThat(problems.findById(id).orElseThrow().getAiLog()).contains("template(sector)");
+
+        // 범위 밖 값(중심각 400°): 그려 보고 이유를 알려 다시 → 세 번 모두 틀리면 만들지 않는다
+        Script.templateParams = "{\"angle\":400}";
+        Problem other = origin("오른쪽 부채꼴의 호의 길이를 구하시오.(틀 값 틀림)");
+        VariantJobs.JobView bad = await(jobs.start(List.of(new VariantJobs.Item(other.getId(), 1)), List.of()));
+        assertThat(bad.results().getFirst().failures()).anyMatch(f -> f.contains("그림 틀 값이 틀렸다"));
+        assertThat(Script.solveCalls.get()).as("값이 틀린 그림은 검산하지 않는다").isEqualTo(1);
     }
 }

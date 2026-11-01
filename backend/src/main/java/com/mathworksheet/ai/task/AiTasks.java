@@ -259,7 +259,7 @@ public final class AiTasks {
      * @param figures         원문 그림 PNG(없으면 빈 목록). 본문의 [그림:…] 표시와 같은 순서
      * @param templateCatalog 쓸 수 있는 그림 틀 설명(이름·숫자의 뜻·범위). 없으면 빈 문자열
      */
-    public record SheetVariant(String figureMode, String templateName, String templateParams, String body,
+    public record SheetVariant(String figureMode, List<TemplateFigure> templates, String body,
                                List<String> choices, List<String> answers, int choiceAnswer, String explanation, String rubric,
                                String changes, List<String> problems, Response response) {
 
@@ -267,8 +267,22 @@ public final class AiTasks {
             return "impossible".equals(figureMode);
         }
 
+        /** AI 기록용: 쓴 그림 틀 이름들 */
+        public String templateNames() {
+            return String.join(",", templates.stream().map(TemplateFigure::name).toList());
+        }
+
         public String joinedAnswer() {
             return join(answers);
+        }
+    }
+
+    /** 그림 틀로 다시 그릴 그림 하나. body의 [그림:새그림n](n은 1부터, 목록 순서)에 들어간다 */
+    public record TemplateFigure(String name, String params) {
+
+        /** 본문 자리 표시 */
+        public static String placeholder(int n) {
+            return "[그림:새그림" + n + "]";
         }
     }
 
@@ -277,10 +291,11 @@ public final class AiTasks {
                                      int attempt, String feedback) {
         ObjectNode schema = schema("""
                 {"type":"object","additionalProperties":false,
-                 "required":["figureMode","templateName","templateParams","body","choices","answers","choiceAnswer","explanation","rubric","changes"],
+                 "required":["figureMode","templates","body","choices","answers","choiceAnswer","explanation","rubric","changes"],
                  "properties":{
                   "figureMode":{"type":"string","enum":["none","reuse","template","impossible"]},
-                  "templateName":{"type":"string"},"templateParams":{"type":"string"},
+                  "templates":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["name","params"],
+                    "properties":{"name":{"type":"string"},"params":{"type":"string"}}}},
                   "body":{"type":"string"},"choices":{"type":"array","items":{"type":"string"}},
                   "answers":{"type":"array","items":{"type":"string"}},
                   "choiceAnswer":{"type":"integer"},"explanation":{"type":"string"},
@@ -310,10 +325,12 @@ public final class AiTasks {
                 - 그림(figureMode):
                   · none: 원문에 그림이 없다. 그림 없이 풀 수 있게 만든다.
                   · reuse: 원문 그림을 그대로 써도 맞는 문제다(그림 속 숫자·글자를 바꾸지 않음). body에 원문의 [그림:…] 표시를 같은 자리에 그대로 둔다.
-                  · template: 그림 속 숫자를 바꿔야 하고 아래 그림 틀로 그릴 수 있다. templateName에 틀 이름, templateParams에 틀의
-                    값(JSON 객체를 문자열로), body의 그림 자리에는 [그림:새그림]을 쓴다.
-                  · impossible: 그림 속 숫자를 바꿔야 하는데 맞는 틀이 없다. 이때는 문제를 만들지 않고 body 등은 빈 값으로 둔다.
-                  그림이 없으면 templateName·templateParams는 빈 문자열.
+                  · template: 그림 속 숫자를 바꿔야 하고 아래 그림 틀로 그릴 수 있다. 원문 그림마다 하나씩 templates에
+                    {name: 틀 이름, params: 틀의 값(JSON 객체를 문자열로)}를 원문 그림 순서대로 넣고, body의 그림 자리에는
+                    [그림:새그림1], [그림:새그림2]…를 쓴다(하위 문항마다 그림이 있으면 그림도 여러 개). 그림 속 표시(각도·길이·문자)는
+                    새 숫자에 맞게 고르고, 문제를 푸는 데 필요한 값이 그림이나 본문 중 한 곳에는 꼭 있게 한다.
+                  · impossible: 그림 속 숫자를 바꿔야 하는데 맞는 틀이 없다(그림 하나라도). 이때는 문제를 만들지 않고 body 등은 빈 값으로 둔다.
+                  template가 아니면 templates는 빈 목록.
                 - 직접 한 번 풀어서 답이 맞는지 확인하고 낸다.""");
         u.append("\n\n쓸 수 있는 그림 틀:\n").append(templateCatalog == null || templateCatalog.isBlank() ? "(없음)" : templateCatalog);
         if (avoid != null && !avoid.isEmpty()) {
@@ -329,8 +346,10 @@ public final class AiTasks {
         }
         Response r = call(new Request(Purpose.VARIANT, OPUS, SYSTEM, u.toString(), "sheet_variant", schema, 16000, "medium", figures));
         JsonNode o = r.output();
-        SheetVariant v = new SheetVariant(o.path("figureMode").asText(), o.path("templateName").asText(),
-                o.path("templateParams").asText(), o.path("body").asText(), texts(o.path("choices")), texts(o.path("answers")),
+        List<TemplateFigure> templateFigures = new ArrayList<>();
+        o.path("templates").forEach(t -> templateFigures.add(new TemplateFigure(t.path("name").asText(), t.path("params").asText())));
+        SheetVariant v = new SheetVariant(o.path("figureMode").asText(), List.copyOf(templateFigures),
+                o.path("body").asText(), texts(o.path("choices")), texts(o.path("answers")),
                 o.path("choiceAnswer").asInt(), o.path("explanation").asText(), o.path("rubric").asText(),
                 o.path("changes").asText(), List.of(), r);
         List<String> problems = v.impossible() ? List.of()
@@ -344,11 +363,18 @@ public final class AiTasks {
             if (v.explanation().isBlank()) {
                 problems.add("해설이 비어 있음");
             }
-            if ("template".equals(v.figureMode()) && v.templateName().isBlank()) {
-                problems.add("그림 틀 이름이 없음");
+            if ("template".equals(v.figureMode())) {
+                if (v.templates().isEmpty()) {
+                    problems.add("그림 틀이 없음(templates가 비어 있음)");
+                }
+                for (int i = 1; i <= v.templates().size(); i++) {
+                    if (!v.body().contains(TemplateFigure.placeholder(i))) {
+                        problems.add("body에 " + TemplateFigure.placeholder(i) + " 자리가 없음");
+                    }
+                }
             }
         }
-        return new SheetVariant(v.figureMode(), v.templateName(), v.templateParams(), v.body(), v.choices(), v.answers(),
+        return new SheetVariant(v.figureMode(), v.templates(), v.body(), v.choices(), v.answers(),
                 v.choiceAnswer(), v.explanation(), v.rubric(), v.changes(), List.copyOf(problems), r);
     }
 
