@@ -183,6 +183,34 @@ class AnswerSheetRenderTest {
     }
 
     @Test
+    void 줄_수식이_든_두_줄_정답과_호가_든_본문도_역변환_비교를_통과하고_정답이_바뀌면_알아챈다() throws Exception {
+        // 실제 책(금성) 정답: 둘째 줄이 줄 수식이라 Word에서 Answer 단락이 둘로 나뉜다(11-01 발견). 본문에는 호 \overparen
+        String answer = "\\(\\angle x=\\angle \\mathrm{ABC}\\) (또는 \\(\\angle \\mathrm{CBA}\\) )\n"
+                + "\\[\\angle y=\\angle \\mathrm{BCA} \\text { (또는 } \\angle \\mathrm{ACB} \\text { ) }\\]";
+        Path md = assembleOne("\\(\\overparen{\\mathrm{AB}}=4 \\mathrm{~cm}\\)일 때 각의 크기를 구하시오.", answer, "two-line.md");
+        Path out = dir.resolve("out/two-line.docx");
+        renderer.render(new WorksheetRenderer.Request(md, dir, template, true,
+                Map.of("학원명", "율현수학", "시험제목", "두 줄 정답", "날짜", "2026-11-01", "문제지번호", "WS-0005"), out), dir.resolve("work"));
+
+        assertThat(verifier.verify(md, out, dir.resolve("work"), true).mismatches()).isEmpty();
+
+        // 둘째 줄을 바꾼 원고와 비교하면 불일치(둘째 단락도 비교한다)
+        Path changed = Files.writeString(dir.resolve("two-line-changed.md"), Files.readString(md).replace("\\mathrm{BCA}", "\\mathrm{BAC}"));
+        assertThat(verifier.verify(changed, out, dir.resolve("work"), true).mismatches()).hasSize(1);
+    }
+
+    private Path assembleOne(String body, String answer, String name) throws Exception {
+        var snapshot = new com.mathworksheet.worksheet.domain.ProblemSnapshot(1L, 0, com.mathworksheet.problem.domain.ProblemType.SHORT,
+                body, List.of(), answer, com.mathworksheet.problem.domain.AnswerStatus.ENTERED, "", List.of(), null);
+        var layout = new com.mathworksheet.worksheet.manuscript.ManuscriptAssembler.Layout(
+                t -> new java.math.BigDecimal("3"), new java.math.BigDecimal("8.2"));
+        String markdown = new com.mathworksheet.worksheet.manuscript.ManuscriptAssembler().assemble(List.of(
+                new com.mathworksheet.worksheet.manuscript.ManuscriptAssembler.Item(snapshot,
+                        com.mathworksheet.worksheet.domain.SpaceSize.NORMAL)), layout).markdown();
+        return Files.writeString(dir.resolve(name), markdown);
+    }
+
+    @Test
     void 난이도가_없는_sample_01은_난이도_정리_없이_예전과_같이_나오고_역변환_비교를_통과한다() throws Exception {
         for (boolean answers : new boolean[] {false, true}) {
             Path docx = render("sample-01", answers);

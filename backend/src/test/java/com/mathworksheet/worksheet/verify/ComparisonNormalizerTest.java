@@ -63,6 +63,20 @@ class ComparisonNormalizerTest {
     }
 
     @Test
+    void 호는_Word를_거친_호_표기와_같고_직선_기호와는_다르다() {
+        // Word를 거치면 \overparen{AB}가 위에 둥근 호(U+23DC)를 얹은 모양으로 돌아온다(11-01 사용자 승인)
+        assertThat(ComparisonNormalizer.math("\\overparen{\\mathrm{AB}}"))
+                .isEqualTo(ComparisonNormalizer.math("\\overset{\u23DC}{AB}"))
+                .isNotEqualTo(ComparisonNormalizer.math("\\overline{AB}"));
+        assertThat(ComparisonNormalizer.math("\\overset{\u00AF}{AB}")).isNotEqualTo(ComparisonNormalizer.math("\\overparen{AB}"));
+    }
+
+    @Test
+    void stackrel은_overset과_같다() {
+        assertThat(ComparisonNormalizer.math("\\stackrel{\\circ}{=}")).isEqualTo(ComparisonNormalizer.math("\\overset{\\circ}{=}"));
+    }
+
+    @Test
     void 수식_안_물결표는_공백이고_bigtriangleup은_triangle이다() {
         assertThat(ComparisonNormalizer.math("12~cm")).isEqualTo(ComparisonNormalizer.math("12 cm"));
         assertThat(ComparisonNormalizer.math("\\bigtriangleup ABC")).isEqualTo(ComparisonNormalizer.math("\\triangle\\mathrm{ABC}"));

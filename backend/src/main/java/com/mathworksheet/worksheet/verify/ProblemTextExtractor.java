@@ -151,6 +151,8 @@ public final class ProblemTextExtractor {
         String currentKey;
         Collector current;
         Collector pendingGroup;
+        /** "정답" 줄이 나온 문제. 그 뒤 Answer 단락은 같은 정답의 이어지는 줄이다 */
+        Collector answerOwner;
         /** 첫 문제 앞의 난이도 정리에서 나온 구역 */
         final Set<String> difficulty = new LinkedHashSet<>();
 
@@ -198,6 +200,12 @@ public final class ProblemTextExtractor {
                     if (text.startsWith("정답") && !text.startsWith("정답 미입력")) {
                         Collector answer = current.answer();
                         answer.text.append(text.substring("정답".length()).strip()).append('\n');
+                        answer.mathCount += line.mathCount;
+                        answerOwner = current;
+                    } else if (answerOwner == current && !text.isEmpty()) {
+                        // 정답 안의 줄 수식(\[ \])은 Word에서 다음 Answer 단락이 된다: 같은 정답의 이어지는 줄
+                        Collector answer = current.answer();
+                        answer.text.append(text).append('\n');
                         answer.mathCount += line.mathCount;
                     }
                 }

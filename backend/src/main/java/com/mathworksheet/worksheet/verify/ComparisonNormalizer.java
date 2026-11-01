@@ -7,7 +7,8 @@ import java.util.regex.Pattern;
  * <p>
  * 규칙은 설계서 8장 목록에 적힌 것뿐이다: 공백(폭 없는 공백 포함) 제거, {@code \dfrac}→{@code \frac},
  * cases 환경, {@code \left}/{@code \right} 제거, 불필요한 중괄호 제거, 그리고 2026-10-31 사용자 승인으로 더한
- * {@code \mathrm} 제거(바로 선 글자), 수식 안 {@code ~} ≡ 공백, {@code \bigtriangleup} ≡ {@code \triangle}.
+ * {@code \mathrm} 제거(바로 선 글자), 수식 안 {@code ~} ≡ 공백, {@code \bigtriangleup} ≡ {@code \triangle},
+ * 2026-11-01 사용자 승인으로 더한 호 {@code \overset{⏜}} ≡ {@code \overparen}, {@code \stackrel} ≡ {@code \overset}.
  * 비교가 실패한다고 규칙을 늘리지 않는다. 늘리려면 사용자 확인을 받고 설계서 목록에도 적는다.
  */
 public final class ComparisonNormalizer {
@@ -38,6 +39,13 @@ public final class ComparisonNormalizer {
     private static final Pattern TILDE = Pattern.compile("(?<!\\\\)~|(?<!\\\\)\\\\ ");
     /** {@code \bigtriangleup} ≡ {@code \triangle}: Word를 거치면 △가 \bigtriangleup으로 돌아온다(2026-10-31 사용자 승인) */
     private static final Pattern BIGTRIANGLEUP = Pattern.compile("\\\\bigtriangleup(?![a-zA-Z])");
+    /**
+     * 호 {@code \overparen{X}} ≡ {@code \overset{⏜}{X}}: Word를 거치면 호가 위 괄호 글자(U+23DC, 둥근 호)를 얹은 모양으로 돌아온다
+     * (11-01 사용자 승인). 직선인 {@code \overline}과는 같게 보지 않는다.
+     */
+    private static final Pattern OVERSET_ARC = Pattern.compile("\\\\overset\\s*\\{\\s*⏜\\s*}");
+    /** {@code \stackrel{a}{b}} ≡ {@code \overset{a}{b}}: 위에 글자를 얹는 같은 기호(11-01 사용자 승인) */
+    private static final Pattern STACKREL = Pattern.compile("\\\\stackrel(?![a-zA-Z])");
 
     private ComparisonNormalizer() {
     }
@@ -59,6 +67,8 @@ public final class ComparisonNormalizer {
         s = MATHRM_CHAR.matcher(s).replaceAll(m -> java.util.regex.Matcher.quoteReplacement(m.group(1)));
         s = TILDE.matcher(s).replaceAll(" ");
         s = BIGTRIANGLEUP.matcher(s).replaceAll("\\\\triangle");
+        s = OVERSET_ARC.matcher(s).replaceAll("\\\\overparen");
+        s = STACKREL.matcher(s).replaceAll("\\\\overset");
         s = DFRAC.matcher(s).replaceAll("\\\\frac");
         s = LEFT_RIGHT.matcher(s).replaceAll("");
         s = WHITESPACE.matcher(s).replaceAll("");
