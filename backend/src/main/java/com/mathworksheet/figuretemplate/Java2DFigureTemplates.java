@@ -11,7 +11,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 /**
  * 그림 틀을 Java2D로 그린다(설계서 9장의 "SVG → PNG" 대신 바로 600dpi PNG. 외부 라이브러리·통신 없음, 5단계 결정).
- * 첫 틀 목록(중1 우선): 부채꼴·원, 삼각형, 평행선과 각, 다각형, 좌표평면 위 직선, 좌표평면 위 포물선, 수직선.
+ * 첫 틀 목록(중1 우선): 부채꼴·원, 원 안 부채꼴 여러 개, 삼각형, 평행선과 각, 다각형, 좌표평면 위 직선, 좌표평면 위 포물선, 수직선.
  */
 @Component
 public class Java2DFigureTemplates implements FigureTemplates {
@@ -19,7 +19,7 @@ public class Java2DFigureTemplates implements FigureTemplates {
     private final Map<String, FigureTemplate> templates = new LinkedHashMap<>();
 
     public Java2DFigureTemplates() {
-        for (FigureTemplate t : List.of(new SectorTemplate(), new TriangleTemplate(), new ParallelLinesTemplate(),
+        for (FigureTemplate t : List.of(new SectorTemplate(), new CircleSectorsTemplate(), new TriangleTemplate(), new ParallelLinesTemplate(),
                 new PolygonTemplate(), new CoordinateLineTemplate(), new ParabolaTemplate(), new NumberLineTemplate())) {
             templates.put(t.name(), t);
         }

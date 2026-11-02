@@ -31,9 +31,9 @@ class FigureTemplatesTest {
     final ObjectMapper json = new ObjectMapper();
 
     @Test
-    void 첫_틀_목록_일곱_개가_있고_설명과_스키마는_한국어_JSON이다() throws Exception {
+    void 틀_목록_여덟_개가_있고_설명과_스키마는_한국어_JSON이다() throws Exception {
         assertThat(templates.catalog()).extracting(FigureTemplates.Spec::name).containsExactly(
-                "sector", "triangle", "parallel_lines", "polygon", "coordinate_line", "coordinate_parabola", "number_line");
+                "sector", "circle_sectors", "triangle", "parallel_lines", "polygon", "coordinate_line", "coordinate_parabola", "number_line");
         for (FigureTemplates.Spec spec : templates.catalog()) {
             JsonNode schema = json.readTree(spec.paramsJsonSchema());
             assertThat(schema.path("type").asText()).as(spec.name()).isEqualTo("object");
@@ -96,6 +96,14 @@ class FigureTemplatesTest {
             "number_line|{\"min\":-3,\"max\":3,\"points\":[{\"x\":5}]}",
             "number_line|{\"min\":-3,\"max\":3,\"ranges\":[{\"from\":2,\"to\":1}]}",
             "number_line|{\"min\":-3,\"max\":3,\"ranges\":[{}]}",
+            "circle_sectors|{\"sectors\":[{\"angle\":100}]}",
+            "circle_sectors|{\"sectors\":[{\"angle\":200},{\"angle\":200}]}",
+            "circle_sectors|{\"sectors\":[{\"angle\":5},{\"angle\":100}]}",
+            "circle_sectors|{\"sectors\":[{\"angle\":90,\"start\":0},{\"angle\":90,\"start\":45}]}",
+            "circle_sectors|{\"sectors\":[{\"angle\":90,\"start\":0},{\"angle\":90}]}",
+            "circle_sectors|{\"sectors\":[{\"angle\":90},{\"angle\":90}],\"angleLabel\":\"x\"}",
+            "circle_sectors|{\"sectors\":[{\"angle\":90,\"label\":\"x\"},{\"angle\":90}]}",
+            "circle_sectors|{\"sectors\":[{\"angle\":60},{\"angle\":60},{\"angle\":60},{\"angle\":60},{\"angle\":60}]}",
             "unknown|{}"})
     void 범위를_벗어난_값이나_모르는_칸은_예외다(String name, String params) throws Exception {
         JsonNode node = json.readTree(params);
@@ -122,6 +130,21 @@ class FigureTemplatesTest {
 
         assertThat(labeled.widthPx()).isGreaterThan(plain.widthPx());
         assertThat(labeled.heightPx()).isGreaterThan(plain.heightPx());
+    }
+
+    @Test
+    void 원_안_부채꼴은_시작각을_빼면_마주_보게_놓이고_겹치지_않는_시작각은_그대로_받는다() throws Exception {
+        FigureTemplates.Rendered auto = templates.render("circle_sectors", json.readTree(
+                "{\"sectors\":[{\"angle\":50,\"angleLabel\":\"50°\",\"arcLabel\":\"x cm\"},"
+                        + "{\"angle\":100,\"angleLabel\":\"100°\",\"arcLabel\":\"6 cm\"}]}"), dir.resolve("a.png"));
+        // 끝이 맞닿은 부채꼴(0~90, 90~180)은 겹침이 아니다
+        FigureTemplates.Rendered touching = templates.render("circle_sectors", json.readTree(
+                "{\"sectors\":[{\"angle\":90,\"start\":0},{\"angle\":90,\"start\":90},{\"angle\":180,\"start\":180}]}"),
+                dir.resolve("b.png"));
+
+        // 호 길이 치수선이 원 바깥 양쪽에 있어 원(지름 3.2cm)보다 넓다
+        assertThat(auto.widthCm()).isGreaterThan(4.0).isLessThan(8.0);
+        assertThat(touching.widthCm()).isBetween(3.2, 4.0);
     }
 
     private static long darkPixels(BufferedImage img) {

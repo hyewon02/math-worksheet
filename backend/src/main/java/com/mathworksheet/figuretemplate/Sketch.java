@@ -116,8 +116,11 @@ final class Sketch {
     /** 끝 (x2, y2)에 화살촉이 있는 선(축) */
     void arrow(double x1, double y1, double x2, double y2) {
         line(x1, y1, x2, y2);
-        double a = Math.atan2(y2 - y1, x2 - x1);
-        double len = 1.8;
+        head(x2, y2, Math.atan2(y2 - y1, x2 - x1), 1.8);
+    }
+
+    /** 끝점 (x2, y2)에서 방향 a(라디안)를 향하는 화살촉(길이 len mm) */
+    void head(double x2, double y2, double a, double len) {
         double spread = Math.toRadians(20);
         Path2D.Double head = new Path2D.Double();
         head.moveTo(x2, y2);
