@@ -97,6 +97,7 @@ class FigureTemplatesTest {
             "number_line|{\"min\":-3,\"max\":3,\"ranges\":[{\"from\":2,\"to\":1}]}",
             "number_line|{\"min\":-3,\"max\":3,\"ranges\":[{}]}",
             "circle_sectors|{\"sectors\":[{\"angle\":100}]}",
+            "circle_sectors|{\"sectors\":[{\"angle\":30,\"angleLabel\":\"x°\",\"arcLabel\":\"3 cm\",\"areaLabel\":\"9 cm²\"},{\"angle\":100}]}",
             "circle_sectors|{\"sectors\":[{\"angle\":200},{\"angle\":200}]}",
             "circle_sectors|{\"sectors\":[{\"angle\":5},{\"angle\":100}]}",
             "circle_sectors|{\"sectors\":[{\"angle\":90,\"start\":0},{\"angle\":90,\"start\":45}]}",

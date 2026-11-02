@@ -35,8 +35,8 @@ import com.mathworksheet.config.AppProperties;
 public class VariantJobs {
 
     private static final Logger log = LoggerFactory.getLogger(VariantJobs.class);
-    /** 변형 하나에 드는 비용 추정(2단계 실측 약 $0.025, 다시 만들기 포함 넉넉히) */
-    static final double DOLLARS_PER_VARIANT = 0.08;
+    /** 변형 하나의 비용 상한 계산용(실측: 그림 없음 약 $0.03, 그림 있음 약 $0.08, 다시 만들기 포함 넉넉히) */
+    static final double DOLLARS_PER_VARIANT = 0.15;
     private static final int KEEP_JOBS = 20;
 
     /** @param count 이 원본의 변형 몇 개 */

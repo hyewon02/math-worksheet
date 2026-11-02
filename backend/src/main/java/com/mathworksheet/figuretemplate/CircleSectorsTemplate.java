@@ -18,7 +18,9 @@ final class CircleSectorsTemplate implements FigureTemplate {
     static final double EXT_IN = R + 1.0;
     static final double EXT_OUT = R + 4.6;
 
-    private static final Set<String> SECTOR_FIELDS = Set.of("angle", "start", "angleLabel", "arcLabel", "areaLabel", "pointLabels");
+    /** 이보다 좁은 부채꼴은 중심각 표시와 넓이 표시가 겹친다(실제 변형에서 30° 부채꼴의 "x°"와 "9 cm²"가 겹침) */
+    static final double NARROW_FOR_TWO_LABELS = 70;
+    private static final Set<String> SECTOR_FIELDS =Set.of("angle", "start", "angleLabel", "arcLabel", "areaLabel", "pointLabels");
 
     @Override
     public String name() {
@@ -120,10 +122,21 @@ final class CircleSectorsTemplate implements FigureTemplate {
                 s.labelDir(sec.angleLabel(), 0, 0, sec.bisector(), markR + (sec.angle() < 50 ? 2.2 : 0.6));
             }
             if (sec.areaLabel() != null) {
-                // 중심각 표시와 같은 이등분선 위면 겹치므로 시계 반대 방향으로 비켜 놓는다
-                double dir = sec.angleLabel() != null ? sec.bisector() + sec.angle() * 0.22 : sec.bisector();
-                double dist = sec.angleLabel() != null ? R * 0.66 : R * 0.6;
-                s.text(sec.areaLabel(), dist * cos(dir), dist * sin(dir));
+                if (sec.angleLabel() != null && sec.angle() < NARROW_FOR_TWO_LABELS) {
+                    // 좁은 부채꼴에는 중심각과 넓이가 함께 들어가지 않는다: 넓이는 원 바깥에 쓰고 짧은 선으로 잇는다
+                    if (sec.arcLabel() != null) {
+                        throw new IllegalArgumentException("중심각이 " + NARROW_FOR_TWO_LABELS
+                                + "° 보다 작은 부채꼴에는 중심각·호·넓이 표시를 함께 쓸 수 없습니다. 각을 키우거나 표시를 줄여 주세요.");
+                    }
+                    double dir = sec.bisector();
+                    s.thin(R * 0.82 * cos(dir), R * 0.82 * sin(dir), R * 1.06 * cos(dir), R * 1.06 * sin(dir));
+                    s.labelDir(sec.areaLabel(), R * 1.06 * cos(dir), R * 1.06 * sin(dir), dir, 0.5);
+                } else {
+                    // 중심각 표시와 같은 이등분선 위면 겹치므로 시계 반대 방향으로 비켜 놓는다
+                    double dir = sec.angleLabel() != null ? sec.bisector() + sec.angle() * 0.22 : sec.bisector();
+                    double dist = sec.angleLabel() != null ? R * 0.66 : R * 0.6;
+                    s.text(sec.areaLabel(), dist * cos(dir), dist * sin(dir));
+                }
             }
             if (sec.arcLabel() != null) {
                 arcDimension(s, sec);

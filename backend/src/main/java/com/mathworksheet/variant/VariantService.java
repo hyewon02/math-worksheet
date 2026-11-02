@@ -127,7 +127,9 @@ public class VariantService {
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             AiTasks.SheetVariant v;
             try {
-                v = ai.sheetVariant(s.input(), s.typeName(), s.figures(), templates.catalogText(), avoid, attempt, feedback);
+                // 그림 틀 설명은 길다(입력 약 9천 토큰): 그림이 있는 문제에만 보낸다
+                String catalog = s.figures().isEmpty() ? "" : templates.catalogText();
+                v = ai.sheetVariant(s.input(), s.typeName(), s.figures(), catalog, avoid, attempt, feedback);
             } catch (LlmBudgetException e) {
                 throw e;
             } catch (LlmException e) {
@@ -169,7 +171,8 @@ public class VariantService {
             String answer = answerOf(v, s.choice());
             AiTasks.Solved solved;
             try {
-                solved = ai.solve(v.body(), v.choices(), s.input().subQuestions());
+                // 학생이 볼 그림을 검산자도 본다(그림 속 값이 본문·정답과 맞는지까지 확인된다)
+                solved = ai.solve(v.body(), v.choices(), s.input().subQuestions(), figuresForSolving(v, s));
             } catch (LlmBudgetException e) {
                 throw e;
             } catch (LlmException e) {
@@ -201,6 +204,31 @@ public class VariantService {
             lastFailure = "검산 불일치: " + detail;
         }
         return new Generated(null, null, null, MAX_ATTEMPTS, lastFailure == null ? "만들지 못함" : lastFailure);
+    }
+
+    /** 변형 문제에 실제로 실릴 그림: 원문 그림을 그대로 쓰면 그것, 그림 틀이면 그려서 */
+    private List<byte[]> figuresForSolving(AiTasks.SheetVariant v, Source s) {
+        if ("reuse".equals(v.figureMode())) {
+            return s.figures();
+        }
+        if (!"template".equals(v.figureMode())) {
+            return List.of();
+        }
+        List<byte[]> out = new ArrayList<>();
+        for (AiTasks.TemplateFigure t : v.templates()) {
+            try {
+                Path tmp = Files.createTempFile("variant-figure", ".png");
+                try {
+                    templates.draw(t.name(), t.params(), tmp);
+                    out.add(read(tmp));
+                } finally {
+                    Files.deleteIfExists(tmp);
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        return out;
     }
 
     /** 객관식은 ①~⑤, 주관식은 하위 문항 답을 "(1) … (2) …"로 */

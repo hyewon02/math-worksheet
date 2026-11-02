@@ -21,6 +21,8 @@ public final class FigureTemplateExamples {
                         "{\"angle\":360,\"radiusLabel\":\"5 cm\",\"centerLabel\":\"O\"}"),
                 new Example("circle_sectors", "원 O, 중심각 50°·100°, 호 x cm·6 cm(교과서 b3f6_p22_1과 같은 모양)",
                         "{\"sectors\":[{\"angle\":50,\"angleLabel\":\"50°\",\"arcLabel\":\"x cm\"},{\"angle\":100,\"angleLabel\":\"100°\",\"arcLabel\":\"6 cm\"}]}"),
+                new Example("circle_sectors", "좁은 부채꼴의 중심각과 넓이: 넓이는 원 바깥에",
+                        "{\"sectors\":[{\"angle\":30,\"angleLabel\":\"x°\",\"areaLabel\":\"9 cm²\"},{\"angle\":160,\"angleLabel\":\"160°\",\"areaLabel\":\"48 cm²\"}]}"),
                 new Example("circle_sectors", "부채꼴 셋(합 360), 넓이 표시",
                         "{\"sectors\":[{\"angle\":120,\"angleLabel\":\"120°\",\"areaLabel\":\"24 cm²\"},{\"angle\":90,\"angleLabel\":\"x°\",\"areaLabel\":\"S\"},{\"angle\":150,\"angleLabel\":\"150°\",\"arcLabel\":\"10 cm\"}]}"),
                 new Example("circle_sectors", "시작각 지정, 점 이름·반지름 표시",

@@ -328,7 +328,7 @@ public final class AiTasks {
                   · template: 그림 속 숫자를 바꿔야 하고 아래 그림 틀로 그릴 수 있다. 원문 그림마다 하나씩 templates에
                     {name: 틀 이름, params: 틀의 값(JSON 객체를 문자열로)}를 원문 그림 순서대로 넣고, body의 그림 자리에는
                     [그림:새그림1], [그림:새그림2]…를 쓴다(하위 문항마다 그림이 있으면 그림도 여러 개). 그림 속 표시(각도·길이·문자)는
-                    새 숫자에 맞게 고르고, 문제를 푸는 데 필요한 값이 그림이나 본문 중 한 곳에는 꼭 있게 한다.
+                    새 숫자에 맞게 고른다. 원문처럼 그림에 있는 값은 본문에 되풀이하지 않는다(풀 때 학생과 검산자는 그림을 본다).
                   · impossible: 그림 속 숫자를 바꿔야 하는데 맞는 틀이 없다(그림 하나라도). 이때는 문제를 만들지 않고 body 등은 빈 값으로 둔다.
                   template가 아니면 templates는 빈 목록.
                 - 직접 한 번 풀어서 답이 맞는지 확인하고 낸다.""");
@@ -416,6 +416,11 @@ public final class AiTasks {
 
     /** 정답을 보여주지 않고 푼다. choices가 있으면 객관식 */
     public Solved solve(String body, List<String> choices, int subQuestions) {
+        return solve(body, choices, subQuestions, List.of());
+    }
+
+    /** @param figures 문제 그림 PNG(변형 검산: 학생이 보는 그림과 같은 것). 없으면 빈 목록 */
+    public Solved solve(String body, List<String> choices, int subQuestions, List<byte[]> figures) {
         ObjectNode schema = schema("""
                 {"type":"object","additionalProperties":false,"required":["work","answers","choiceAnswer"],"properties":{
                   "work":{"type":"string"},"answers":{"type":"array","minItems":1,"items":{"type":"string"}},
@@ -426,6 +431,9 @@ public final class AiTasks {
                 u.append("①②③④⑤".charAt(Math.min(i, 4))).append(' ').append(choices.get(i)).append('\n');
             }
         }
+        if (!figures.isEmpty()) {
+            u.append("\n문제의 그림 ").append(figures.size()).append("장을 함께 보냈다(본문의 [그림:…] 표시 순서대로). 그림 속 숫자·표시를 읽어 푼다.\n");
+        }
         u.append("\n하위 문항 수: ").append(Math.max(1, subQuestions)).append("""
 
                 할 일: 이 문제를 직접 풀어 정확한 답을 낸다.
@@ -434,7 +442,7 @@ public final class AiTasks {
                 - answers에는 답만 쓴다(근거·설명·괄호 속 계산 없이).
                 - "다음 중 ~인 것을 모두 고르시오"처럼 항목을 고르는 문제는 고른 항목 번호를 answers 한 칸에 "(1), (3)"처럼 쓴다.
                 - 보기가 있으면 choiceAnswer에 정답 보기 번호(1~5), 없으면 0.""");
-        Response r = call(new Request(Purpose.SOLVE, SONNET, SYSTEM, u.toString(), "solve", schema, 16000, "medium"));
+        Response r = call(new Request(Purpose.SOLVE, SONNET, SYSTEM, u.toString(), "solve", schema, 16000, "medium", figures));
         return new Solved(texts(r.output().path("answers")), r.output().path("choiceAnswer").asInt(), r.output().path("work").asText(), r);
     }
 
