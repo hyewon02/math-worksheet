@@ -17,7 +17,7 @@ bash .claude/skills/roundtrip-verify/scripts/roundtrip.sh 원고.md 결과.docx 
 - 글자 비교 대상: 원본 문제 본문·보기·공통 지문, 그리고 정답지에서는 정답(원고 `answer` 글자 ↔ 정답 줄에서 앞의 "정답"을 뗀 글자, 문제 끝에 붙여 비교). "정답 미입력" 줄은 뺀다.
 - 비교에서 빼는 것: 번호(ProblemNumber, 정답지의 "변형" 표시 포함), `<보 기>` 제목(BogiTitle), 빠른 정답표(AnswerTable), 그림, 풀이 공간(빈 단락).
 - 형식만 검사(설계서 v2 8장): 해설(Explanation 단락)·채점 기준(Rubric 표)은 원고에 `explanation`·`rubric`이 있으면 정답지 그 문제에 나와야 하고, 학생용에는 나오면 안 된다. 원고에 `difficulty`가 있으면 첫 문제 앞에 띠 그래프(Figure 그림)와 DifficultyTable 표가 있어야 한다(단위 이름 `난이도 정리`). 차이 문구는 `(해설)` → `(결과에 없음)`, `(나오면 안 됨)` → `(채점 기준)`처럼 나온다.
-- 정규화(비교용만, `ComparisonNormalizer`): 공백·폭 없는 공백(U+200B) 제거, `\dfrac`→`\frac`, Word를 거친 `\left\{\begin{matrix}…\right.`→`cases`, `\left`/`\right` 제거, 글자 하나를 감싼 중괄호 제거, (10-31 사용자 승인) `\mathrm{X}`·`\mathrm X` → X, 수식 안 `~`·`\ ` → 공백(첨자가 붙은 `\mathrm{…}`은 중괄호를 남김), `\bigtriangleup` → `\triangle`.
+- 정규화(비교용만, `ComparisonNormalizer`): 공백·폭 없는 공백(U+200B) 제거, `\dfrac`→`\frac`, Word를 거친 `\left\{\begin{matrix}…\right.`→`cases`, `\left`/`\right` 제거, 글자 하나를 감싼 중괄호 제거, (10-31 사용자 승인) `\mathrm{X}`·`\mathrm X` → X, 수식 안 `~`·`\ ` → 공백(첨자가 붙은 `\mathrm{…}`은 중괄호를 남김), `\bigtriangleup` → `\triangle`, (11-01 사용자 승인) `\overset{⏜}` → `\overparen`, `\overset{\overleftrightarrow{}}` → `\overleftrightarrow`, `\stackrel` → `\overset`.
 - 유형 연습지(5단계): 회차 제목(SectionTitle, 단위 "회차2 제목")·유형 이름(TypeLabel → 다음 문제의 구역 "유형 이름")은 위치만 검사한다. 회차 제목 뒤 문제 키는 "회차2/3", 묶음은 "묶음@회차2/2".
 - 수식 개수도 문제별로 같아야 일치다.
 - 출력 `verify.json`: 문제별 `key`(번호, `묶음@첫번호`, `난이도 정리`), `matched`, `expectedMath`/`actualMath`, `differences`(앞 글자 `before`, 원고 `expected`, 결과 `actual`).
