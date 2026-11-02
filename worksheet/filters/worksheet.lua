@@ -12,6 +12,7 @@
   - section → SectionTitle 단락(둘째 회차부터 앞에 쪽 나눔), typelabel → 번호 줄 위 TypeLabel 단락. 학생용·정답지 모두.
     정답지의 빠른 정답표는 회차마다 따로(회차 제목 Answer 단락 + 표).
   - 줄을 나누는 위치의 SoftBreak(원고의 줄바꿈)는 단락 경계나 Word 탭으로 바뀐다(공백 문자만 영향).
+  - 본문·공통 지문의 줄바꿈은 항목·문장 끝·자료 목록이면 Word 줄바꿈으로, 그림만 있는 줄은 Figure 단락으로 나눈다(body_parts). 글자는 그대로다.
 
 정답지: pandoc ... -M answers=true
 ]]
@@ -340,6 +341,124 @@ local function split_display(inlines)
   return parts
 end
 
+------------------------------------------------------------------------
+-- 본문·공통 지문의 줄바꿈(docs/manuscript-format.md "본문 줄바꿈")
+--
+-- 원고의 줄바꿈은 Pandoc에서 SoftBreak(Word에서 공백)가 된다. 저장된 본문은 줄 그대로 두고 여기서만 판단한다.
+-- 모든 줄을 살리지 않는다: 교과서 원문은 그림 옆 좁은 칸의 글자 줄바꿈("오른쪽 그림과 같은 삼각기 ⏎ 둥에서")이 많아
+-- 그대로 살리면 문장이 끊긴다(샘플 3권 74곳 중 16곳). 아래에 해당하는 줄바꿈만 Word 줄바꿈(LineBreak)으로 바꾸고
+-- 나머지는 SoftBreak 그대로 둔다. 수식·표는 Pandoc이 이미 한 덩어리로 읽었으므로 그 안의 줄은 여기까지 오지 않는다.
+--   - 다음 줄이 항목으로 시작: (1) 1) ⑴ ① ㄱ. 가. (가) - · • ※ (단, (단위
+--   - 이 줄이 문장 부호로 끝남(. ? ! :), 온통 괄호인 줄("(단위: 회)"), 짧은 이름 줄("보기", "민호")
+--   - 두 줄 모두 한글이 없는 줄(자료 숫자 목록)
+-- 그림만 있는 줄은 Figure 단락으로 뗀다("(1)"·"(2)"가 그림 옆에 붙지 않게).
+------------------------------------------------------------------------
+local MATH_MARK = '\1'     -- 줄 글자에서 수식 자리
+local SHORT_LABEL_MAX = 4  -- 이름 줄로 보는 글자 수(공백 뺀)
+local ITEM_SYLLABLES = {}
+for _, cp in utf8.codes('가나다라마바사아자차카타파하') do ITEM_SYLLABLES[cp] = true end
+
+local function line_text(line)
+  local parts = {}
+  for _, el in ipairs(line) do
+    if el.t == 'Math' then table.insert(parts, MATH_MARK)
+    elseif el.t == 'Space' then table.insert(parts, ' ')
+    elseif el.t ~= 'Image' and el.t ~= 'RawInline' then table.insert(parts, pandoc.utils.stringify(el)) end
+  end
+  return table.concat(parts)
+end
+
+local function has_hangul(s)
+  for _, cp in utf8.codes(s) do
+    if (cp >= 0xAC00 and cp <= 0xD7A3) or (cp >= 0x1100 and cp <= 0x11FF) or (cp >= 0x3131 and cp <= 0x318E) then
+      return true
+    end
+  end
+  return false
+end
+
+-- 줄이 하위 문항·항목 표시로 시작하는가. "(1)에서 구한 값"처럼 번호 뒤에 글자가 바로 붙으면 항목이 아니다.
+local function starts_item(s)
+  local rest = s:match('^%(%d+%)(.*)$') or s:match('^%d+%)(.*)$')
+  if rest and (rest == '' or rest:sub(1, 1) == ' ' or rest:sub(1, 1) == MATH_MARK) then return true end
+  if s:match('^%- ') or s:match('^%(단[ ,:]') or s:match('^%(단위') then return true end
+  local paren = s:sub(1, 1) == '('
+  local start = paren and 2 or 1
+  if start > #s or not utf8.len(s, start, start) then return false end
+  local cp = utf8.codepoint(s, start)
+  local after = s:sub(start + #utf8.char(cp))
+  if paren then
+    return ITEM_SYLLABLES[cp] == true and after:sub(1, 1) == ')'           -- (가)
+  end
+  if (cp >= 0x2474 and cp <= 0x2487) or (cp >= 0x2460 and cp <= 0x2473) then return true end   -- ⑴ ①
+  if cp == 0x203B then return true end                                     -- ※
+  if (cp == 0xB7 or cp == 0x2022) and after:sub(1, 1) == ' ' then return true end   -- · •
+  if ((cp >= 0x3131 and cp <= 0x314E) or (cp >= 0x1100 and cp <= 0x1112)) and after:sub(1, 1) == '.' then
+    return true                                                            -- ㄱ.
+  end
+  return ITEM_SYLLABLES[cp] == true and after:sub(1, 2) == '. '            -- 가.
+end
+
+local function is_short_label(s)
+  if s:find(MATH_MARK, 1, true) or not has_hangul(s) then return false end
+  return utf8.len((s:gsub('%s', ''))) <= SHORT_LABEL_MAX
+end
+
+-- 이 두 줄 사이의 줄바꿈을 Word에서도 살릴지
+local function keep_line_break(line, next_line)
+  local a, c = line_text(line), line_text(next_line)
+  if starts_item(c) then return true end
+  if a:match('[%.%?!:]$') or a:match('^%(.*%)$') or is_short_label(a) then return true end
+  return not has_hangul(a) and not has_hangul(c)
+end
+
+local function is_image_line(line)
+  local has = false
+  for _, el in ipairs(line) do
+    if el.t == 'Image' then has = true
+    elseif not is_blank(el) then return false end
+  end
+  return has
+end
+
+-- 단락 내용을 블록 수식·그림 줄 앞뒤로 나누고 줄바꿈을 정한다. 반환: { {math=bool, figure=bool, inlines=List}, ... }
+local function body_parts(inlines)
+  local parts = {}
+  for _, part in ipairs(split_display(inlines)) do
+    if part.math then
+      table.insert(parts, part)
+    else
+      local lines = { pandoc.List() }
+      for _, el in ipairs(part.inlines) do
+        if el.t == 'SoftBreak' then table.insert(lines, pandoc.List())
+        else lines[#lines]:insert(el) end
+      end
+      local cur, prev = nil, nil
+      local function flush()
+        if cur then table.insert(parts, { math = false, inlines = cur }) end
+        cur, prev = nil, nil
+      end
+      for _, raw_line in ipairs(lines) do
+        local line = trim(raw_line)
+        if is_image_line(line) then
+          flush()
+          table.insert(parts, { math = false, figure = true, inlines = line })
+        elseif #line > 0 then
+          if cur == nil then
+            cur = pandoc.List(line)
+          else
+            cur:insert(keep_line_break(prev, line) and pandoc.LineBreak() or pandoc.SoftBreak())
+            cur:extend(line)
+          end
+          prev = line
+        end
+      end
+      flush()
+    end
+  end
+  return parts
+end
+
 local function space_block(cm, keep_next)
   local twip = math.floor(cm * TWIP_PER_CM + 0.5)
   if twip < 20 then twip = 20 end
@@ -539,8 +658,13 @@ local function make_problem(div, keep_after, label_done)
       if not numbered then problem_para({}, false) end
       out:insert(styled_div('Figure', { pandoc.Para(b.content) }))
     elseif b.t == 'Para' or b.t == 'Plain' then
-      for _, part in ipairs(split_display(b.content)) do
-        problem_para(part.inlines, part.math)
+      for _, part in ipairs(body_parts(b.content)) do
+        if part.figure then
+          if not numbered then problem_para({}, false) end
+          out:insert(styled_div('Figure', { pandoc.Para(part.inlines) }))
+        else
+          problem_para(part.inlines, part.math)
+        end
       end
     elseif b.t == 'Table' then
       if not numbered then problem_para({}, false) end
@@ -601,15 +725,19 @@ local function make_group(div)
     elseif is_image_para(b) then
       out:insert(styled_div('Figure', { pandoc.Para(b.content) }))
     elseif b.t == 'Para' or b.t == 'Plain' then
-      for _, part in ipairs(split_display(b.content)) do
-        local content = pandoc.List()
-        if not labeled and range then
-          content:insert(styled_span('ProblemNumber', { pandoc.Str('[' .. range .. ']') }))
-          content:insert(pandoc.Space())
-          labeled = true
+      for _, part in ipairs(body_parts(b.content)) do
+        if part.figure then
+          out:insert(styled_div('Figure', { pandoc.Para(part.inlines) }))
+        else
+          local content = pandoc.List()
+          if not labeled and range then
+            content:insert(styled_span('ProblemNumber', { pandoc.Str('[' .. range .. ']') }))
+            content:insert(pandoc.Space())
+            labeled = true
+          end
+          content:extend(part.inlines)
+          out:insert(styled_div('GroupStem', { pandoc.Para(content) }))
         end
-        content:extend(part.inlines)
-        out:insert(styled_div('GroupStem', { pandoc.Para(content) }))
       end
     elseif b.t == 'Table' then
       out:insert(fit_table(b))

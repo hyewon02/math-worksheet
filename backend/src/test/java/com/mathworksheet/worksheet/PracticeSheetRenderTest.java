@@ -110,6 +110,110 @@ class PracticeSheetRenderTest {
                 .contains("회차1/3", "회차2 제목", "회차2/1");
     }
 
+    /** 조립 결과와 같은 모양의 본문: 줄을 살릴 곳(하위 문항, 자료 목록, 그림 줄, 항목)과 살리지 않을 곳(글자 줄바꿈)이 섞여 있다 */
+    private static final String LINES = """
+            ::: {.problem num="1" type="short" space="1cm" variant="true"}
+            다음 자료에 대한 도수분포표를 완성하시오.
+            (단위: 회)
+            34 21 42
+            25 30 47
+            \\begin{tabular}{|c|c|}
+            \\hline 횟수 & 학생 수 \\\\
+            \\hline 합계 & 20 \\\\
+            \\hline
+            \\end{tabular}
+            (1\\) 계급의 개수는 □이다.
+            (2\\) (1)에서 구한 값을 쓰시오.
+            :::
+
+            ::: {.problem num="2" type="short" space="1cm"}
+            다음 그림에서 \\(x\\) 의 값을 구하시오.
+            (1\\)
+            ![](images/fig.png){width=4cm}
+            (2\\)
+            ![](images/fig.png){width=4cm}
+            :::
+
+            ::: {.problem num="3" type="short" space="1cm"}
+            오른쪽 그림과 같은 삼각기
+            둥에서 \\(l\\)
+            일 때의 값을 말하시오.
+            ㄱ. 변의 개수
+            (단, 값은 자연수이다.)
+            :::
+
+            ::: {.group range="4~5"}
+            다음 자료를 보시오.
+            12 15
+
+            ::: {.problem num="4" type="short" space="1cm"}
+            합을 구하시오.
+            :::
+
+            ::: {.problem num="5" type="short" space="1cm"}
+            차를 구하시오.
+            :::
+            :::
+            """;
+
+    private Path renderLines() throws Exception {
+        Path md = Files.writeString(dir.resolve("lines.md"), LINES);
+        Files.createDirectories(dir.resolve("images"));
+        Files.copy(samples.resolve("images/difficulty-band.png"), dir.resolve("images/fig.png"));
+        return render(md, false);
+    }
+
+    @Test
+    void 하위_문항과_자료_목록은_Word에서_줄이_나뉜다() throws Exception {
+        try (XWPFDocument doc = open(renderLines())) {
+            List<String> texts = doc.getParagraphs().stream().map(XWPFParagraph::getText).toList();
+
+            assertThat(texts).anyMatch(t -> t.contains("완성하시오.\n(단위: 회)\n34 21 42\n25 30 47"));
+            // 표 뒤 하위 문항: 번호 목록이 아니라 글자 그대로, 줄마다 나뉜다. "(1)에서"는 항목 시작이 아니라 줄 안에 그대로 있다
+            assertThat(texts).anyMatch(t -> t.contains("(1) 계급의 개수는 □이다.\n(2) (1)에서 구한 값을 쓰시오."));
+            // 공통 지문도 같은 규칙이다(자료 목록 앞 줄이 문장으로 끝남)
+            assertThat(texts).anyMatch(t -> t.contains("보시오.\n12 15"));
+        }
+    }
+
+    @Test
+    void 그림만_있는_줄은_그림_단락이_되어_앞뒤_글자와_붙지_않는다() throws Exception {
+        try (XWPFDocument doc = open(renderLines())) {
+            List<XWPFParagraph> paragraphs = doc.getParagraphs();
+            int first = -1;
+            for (int i = 0; i < paragraphs.size(); i++) {
+                if (paragraphs.get(i).getText().contains("값을 구하시오.")) {
+                    first = i;
+                }
+            }
+
+            assertThat(paragraphs.get(first).getText()).endsWith("구하시오.\n(1)");
+            assertThat(paragraphs.get(first + 1).getStyleID()).isEqualTo("Figure");
+            assertThat(paragraphs.get(first + 2).getStyleID()).isEqualTo("Problem");
+            assertThat(paragraphs.get(first + 2).getText().strip()).isEqualTo("(2)");
+            assertThat(paragraphs.get(first + 3).getStyleID()).isEqualTo("Figure");
+        }
+    }
+
+    @Test
+    void 문장_중간의_글자_줄바꿈은_나누지_않고_항목과_단서_앞에서만_나눈다() throws Exception {
+        try (XWPFDocument doc = open(renderLines())) {
+            String third = doc.getParagraphs().stream().map(XWPFParagraph::getText)
+                    .filter(t -> t.contains("삼각기")).findFirst().orElseThrow();
+
+            // PDF 그림 옆 좁은 칸의 줄바꿈: Word 줄바꿈 없이 이어진다(수식으로 끝난 줄도 문장 끝이 아니다)
+            assertThat(third).contains("삼각기 둥에서").contains("일 때의 값을 말하시오.\nㄱ. 변의 개수\n(단, 값은 자연수이다.)");
+            assertThat(third.substring(0, third.indexOf("말하시오."))).doesNotContain("\n");
+        }
+    }
+
+    @Test
+    void 줄을_나눠도_역변환_비교는_모두_일치한다() throws Exception {
+        Path docx = renderLines();
+
+        assertThat(verifier.verify(dir.resolve("lines.md"), docx, dir.resolve("work"), false).mismatches()).isEmpty();
+    }
+
     private Path render(Path manuscript, boolean answers) {
         Path out = dir.resolve("out").resolve(manuscript.getFileName() + (answers ? "-answers" : "-student") + ".docx");
         renderer.render(new WorksheetRenderer.Request(manuscript, manuscript.getParent(), template, answers,

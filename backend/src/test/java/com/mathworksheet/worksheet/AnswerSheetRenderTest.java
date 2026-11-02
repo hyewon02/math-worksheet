@@ -60,7 +60,7 @@ class AnswerSheetRenderTest {
             // 2번 본문의 빈 줄 뒤 "(1) …" 단락: 번호 목록(자동 번호)이 아니라 "(1)" 글자 그대로 문제 단락에 나온다
             XWPFParagraph sub = doc.getParagraphs().get(indexOf(doc.getParagraphs(), "한 봉지에"));
             assertThat(sub.getStyleID()).isEqualTo("Problem");
-            assertThat(sub.getText()).startsWith("\t(1) 한 봉지에").contains("(2) (1)에서");
+            assertThat(sub.getText()).startsWith("\t(1) 한 봉지에").contains("구하시오.\n(2) (1)에서");
             assertThat(sub.getNumID()).isNull();
         }
     }

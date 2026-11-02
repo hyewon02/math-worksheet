@@ -211,6 +211,20 @@ class ManuscriptAssemblerTest {
                 .contains(body);
     }
 
+    @Test
+    void 본문의_줄은_원고에_그대로_남고_저장된_본문도_그대로다() {
+        // 줄을 Word에서 나눌지는 Lua 필터가 정한다. 원고는 줄 끝에 아무것도 붙이지 않는다(기준 원고와 글자 단위로 같아야 한다)
+        String body = "다음 자료를 보시오.\n(단위: 회)\n34 21\n25 30\n(1) 계급의 개수\n[그림:f1]\n(2) 계급의 크기";
+        ProblemSnapshot p = new ProblemSnapshot(1L, 0, ProblemType.SHORT, body, List.of(), "1", AnswerStatus.ENTERED, "",
+                List.of(new FigureSnapshot("f1", "images/f1.png", 50)), null);
+
+        String md = assembler.assemble(List.of(item(p, SpaceSize.NORMAL)), layout).markdown();
+
+        assertThat(md).contains("다음 자료를 보시오.\n(단위: 회)\n34 21\n25 30\n(1\\) 계급의 개수\n"
+                + "![](images/f1.png){width=4.1cm}\n(2\\) 계급의 크기\n");
+        assertThat(p.bodyMarkdown()).isEqualTo(body);
+    }
+
     private static Item item(ProblemSnapshot p, SpaceSize space) {
         return new Item(p, space);
     }
