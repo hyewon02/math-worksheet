@@ -95,6 +95,7 @@ public final class PdfCli {
             case "convert" -> convert(o);
             case "split" -> split(o);
             case "display" -> display(o);
+            case "textcheck" -> textCheck(o);
             case "answers" -> answers(o);
             case "figures" -> figures(o);
             case "text" -> text(o);
@@ -156,6 +157,28 @@ public final class PdfCli {
         System.out.printf("%s: 요청 %d쪽, 저장본 %d쪽, 새로 변환 %d쪽(%s)%n", pdf.getFileName(), pages.size(),
                 pages.stream().filter(before::contains).count(), r.converted().size(),
                 r.converted().isEmpty() ? "호출 없음" : PageSet.format(r.converted()));
+        return 0;
+    }
+
+    /** 무료 글자 대조 측정: 글자 층과 다른 줄을 적는다(Mathpix 호출 없음) */
+    static int textCheck(Map<String, String> o) {
+        Path pdf = Path.of(require(o, "pdf"));
+        PageInputs.Loaded loaded = load(pdf, PageSet.parse(require(o, "pages")), o);
+        PdfProblemSplitter.Result r = new PdfProblemSplitter(SectionRules.defaults()).split(loaded.inputs());
+        StringBuilder md = new StringBuilder();
+        int flagged = 0;
+        int[] counts = new int[2];
+        for (var p : r.problems()) {
+            var pages = loaded.inputs().stream().filter(i -> p.pages().contains(i.mathpix().page())).toList();
+            var diffs = com.mathworksheet.problem.quality.TextLayerCheck.check(p.body(), pages, counts);
+            flagged += diffs.isEmpty() ? 0 : 1;
+            for (var d : diffs) {
+                md.append(d.missing()).append('\t').append(d.page()).append("쪽 ").append(p.label()).append('\t')
+                        .append(d.mathpix().replace("\n", " ")).append("\t=> ").append(d.layer()).append('\n');
+            }
+        }
+        write(Path.of(require(o, "out")).resolve("textcheck.tsv"), md.toString());
+        System.out.printf("%s: 문제 %d개 중 다른 줄 있음 %d개, 비교한 줄 %d, 글자 층 없어 건너뜀 %d%n", pdf.getFileName(), r.problems().size(), flagged, counts[0], counts[1]);
         return 0;
     }
 

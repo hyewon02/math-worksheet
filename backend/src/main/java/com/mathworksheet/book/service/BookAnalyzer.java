@@ -202,7 +202,12 @@ public class BookAnalyzer {
         }
         Problem p = new Problem(type, body, book.getTitle(), "중" + book.getGrade(), e.printedPage(), e.label());
         choices.forEach(p::addChoice);
-        p.setDisplayEdits(DisplayEdits.compute(body, loaded.inputs().stream().filter(i -> e.pages().contains(i.mathpix().page())).toList()));
+        List<com.mathworksheet.pdf.split.PdfProblemSplitter.PageInput> ownPages = loaded.inputs().stream().filter(i -> e.pages().contains(i.mathpix().page())).toList();
+        p.setDisplayEdits(DisplayEdits.compute(body, ownPages));
+        String textDiff = com.mathworksheet.problem.quality.TextLayerCheck.reason(body, ownPages);
+        if (textDiff != null) {
+            p.flag(textDiff);
+        }
         if (choicesFailed) {
             p.flag("보기를 나누지 못함");
         }
