@@ -177,7 +177,9 @@ public class ManuscriptAssembler {
             // 유형 이름(유형 연습지): 문제 구역 맨 앞. Lua 필터가 번호 줄 위(묶음 첫 문제면 공통 지문 위)에 테두리 글씨로 놓는다
             parts.add("::: typelabel\n" + ManuscriptEscaper.escapeLabel(item.typeLabel()) + "\n:::");
         }
-        parts.add(text(p.bodyMarkdown(), p.figures(), ctx));
+        // 표시 보정이 있으면 그 글자로(저장 본문은 그대로, 설계서 8장). 역변환 비교는 이 원고와 Word를 비교한다
+        String shown = p.displayMarkdown() != null ? p.displayMarkdown() : p.bodyMarkdown();
+        parts.add(text(bogiBox(shown), p.figures(), ctx));
         if (imageChoices(p.choices())) {
             // 그림형 보기(설계서 9장): 보기 영역 전체가 그림 1장이고 ①~⑤ 번호·배치는 그림 속 원본 그대로다.
             // 번호 줄을 만들지 않고, 내용이 있는 보기(보통 1번의 [그림:…])만 그림으로 바꿔 넣는다.
@@ -233,6 +235,40 @@ public class ManuscriptAssembler {
         }
         m.appendTail(out);
         return out.toString();
+    }
+
+    private static final Pattern BOGI_TITLE = Pattern.compile("^\\s*\\\\?<?\\s*보\\s*기\\s*\\\\?>?\\s*$");
+    private static final Pattern BOGI_ITEM = Pattern.compile("^\\s*[ㄱ-ㅎᄀ-ᄒ]\\s*\\.");
+    private static final Pattern FIGURE_LINE = Pattern.compile("^\\s*\\[그림:[^\\]]+]\\s*$");
+
+    /**
+     * 본문의 "보기" 줄과 이어지는 ㄱ.·ㄴ. 줄을 보기 상자 구역으로 감싼다(설계서 8장). 항목 글자는 그대로이고, "보기" 글자는 상자 제목이 대신한다.
+     * ㄱ. 뒤에 항목이 하나 더 있을 때만이다. 이미 구역이 있으면 그대로 둔다.
+     */
+    static String bogiBox(String markdown) {
+        if (markdown.contains(":::")) {
+            return markdown;
+        }
+        String[] lines = markdown.split("\n", -1);
+        for (int i = 0; i + 2 < lines.length; i++) {
+            if (!BOGI_TITLE.matcher(lines[i]).matches() || !BOGI_ITEM.matcher(lines[i + 1]).find()) {
+                continue;
+            }
+            int end = i + 1;
+            int items = 0;
+            while (end < lines.length && !lines[end].isBlank() && !FIGURE_LINE.matcher(lines[end]).matches()) {
+                items += BOGI_ITEM.matcher(lines[end]).find() ? 1 : 0;
+                end++;
+            }
+            if (items < 2) {
+                return markdown;
+            }
+            String before = String.join("\n", java.util.Arrays.copyOfRange(lines, 0, i));
+            String box = String.join("\n", java.util.Arrays.copyOfRange(lines, i + 1, end));
+            String after = String.join("\n", java.util.Arrays.copyOfRange(lines, end, lines.length));
+            return before + "\n\n::: bogi\n" + box + "\n:::" + (after.isBlank() ? "" : "\n\n" + after);
+        }
+        return markdown;
     }
 
     /** 그림이 차지할 수 있는 단 너비 비율(설계서 9장) */

@@ -30,7 +30,7 @@ export default function PreviewCard({ problem, fallback }: { problem: ProblemVie
       {problem.qualityReasons.length > 0 && <p className="warning-inline">{problem.qualityReasons.join(' · ')}</p>}
       <div className="sheet-column">
         {problem.group && <div className="group-stem rendered" dangerouslySetInnerHTML={render(problem.group.stemMarkdown)} />}
-        <div className="rendered" dangerouslySetInnerHTML={render(problem.bodyMarkdown)} />
+        <div className="rendered" dangerouslySetInnerHTML={render(problem.displayMarkdown ?? problem.bodyMarkdown)} />
         {problem.choices.length > 0 && problem.choices.every((c) => c.imageType) && (
           <div className="image-choices rendered" dangerouslySetInnerHTML={render(problem.choices[0].contentMarkdown)} />
         )}

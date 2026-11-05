@@ -59,9 +59,9 @@ class BookAnalyzerRulesTest {
     void 그림_영역_안의_가장_작은_글자_크기를_읽는다() {
         var region = new com.mathworksheet.pdf.layout.MathpixPage.Region(100, 100, 200, 200);
         var lines = java.util.List.of(
-                new com.mathworksheet.pdf.inspect.TextLine("안쪽", 110, 110, 20, 5, 7.1),
-                new com.mathworksheet.pdf.inspect.TextLine("안쪽 큰 글자", 110, 150, 20, 5, 8.5),
-                new com.mathworksheet.pdf.inspect.TextLine("바깥", 400, 400, 20, 5, 3.0));
+                new com.mathworksheet.pdf.inspect.TextLine("안쪽", 110, 110, 20, 5, 7.1, false),
+                new com.mathworksheet.pdf.inspect.TextLine("안쪽 큰 글자", 110, 150, 20, 5, 8.5, false),
+                new com.mathworksheet.pdf.inspect.TextLine("바깥", 400, 400, 20, 5, 3.0, false));
         org.assertj.core.api.Assertions.assertThat(BookAnalyzer.minTextPt(lines, region, 1.0)).isEqualTo(7.1);
     }
 

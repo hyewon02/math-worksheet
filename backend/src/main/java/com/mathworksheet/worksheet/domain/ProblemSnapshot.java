@@ -34,7 +34,16 @@ public record ProblemSnapshot(
         String difficulty,
         String explanationSummary,
         String rubric,
-        boolean variant) {
+        boolean variant,
+        String displayMarkdown) {
+
+    /** 표시 보정이 없는 스냅샷 */
+    public ProblemSnapshot(Long problemId, long version, ProblemType type, String bodyMarkdown, List<ChoiceSnapshot> choices,
+                           String answer, AnswerStatus answerStatus, String source, List<FigureSnapshot> figures,
+                           GroupSnapshot group, String difficulty, String explanationSummary, String rubric, boolean variant) {
+        this(problemId, version, type, bodyMarkdown, choices, answer, answerStatus, source, figures, group, difficulty,
+                explanationSummary, rubric, variant, null);
+    }
 
     /** 난이도·해설·채점 기준이 없는 원본 문제 스냅샷(예전 방식) */
     public ProblemSnapshot(Long problemId, long version, ProblemType type, String bodyMarkdown, List<ChoiceSnapshot> choices,

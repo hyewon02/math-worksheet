@@ -50,6 +50,8 @@ export interface ProblemView {
   unitId: number | null
   /** 풀이 유형 */
   typeId: number | null
+  /** 표시 보정을 적용한 본문(저장 본문은 그대로). 보정이 없으면 null */
+  displayMarkdown?: string | null
 }
 
 /** 문제 고르기 화면의 칩 숫자 */

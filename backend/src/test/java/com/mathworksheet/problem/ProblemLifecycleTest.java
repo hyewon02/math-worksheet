@@ -222,4 +222,23 @@ class ProblemLifecycleTest {
         }
         assertThat(byType).isEqualTo(all.get("check").asLong());
     }
+
+    @Test
+    void 표시_보정은_저장_본문을_바꾸지_않고_본문을_고치면_사라진다() {
+        Problem p = byNumber("1203");
+        String body = p.getBodyMarkdown();
+        p.setDisplayEdits(List.of(new com.mathworksheet.problem.quality.DisplayEdits.Edit(0, 0, "□")));
+        assertThat(p.getBodyMarkdown()).isEqualTo(body);
+        assertThat(p.displayMarkdown()).isEqualTo("□" + body);
+
+        p.edit(p.getType(), body + " 고침", p.getChoices().stream().map(c -> c.getContentMarkdown()).toList(), p.getPage());
+        assertThat(p.displayMarkdown()).isNull();
+    }
+
+    @Test
+    void 범위를_벗어난_표시_보정은_적용하지_않는다() {
+        Problem p = byNumber("1203");
+        p.setDisplayEdits(List.of(new com.mathworksheet.problem.quality.DisplayEdits.Edit(0, 1, "다른 글자")));
+        assertThat(p.displayMarkdown()).isNull();
+    }
 }

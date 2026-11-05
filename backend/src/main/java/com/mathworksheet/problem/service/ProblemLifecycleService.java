@@ -121,7 +121,8 @@ public class ProblemLifecycleService {
         }
         String first = request.first() == null ? "" : request.first();
         String second = request.second() == null ? "" : request.second();
-        if (!(first + second).equals(p.getBodyMarkdown())) {
+        // 화면은 표시 보정을 적용한 글자를 보여 주므로 그 글자에서 나눠도 된다(선생님이 정한 자리, 저장은 사람이 고친 것으로 친다)
+        if (!(first + second).equals(p.getBodyMarkdown()) && !(first + second).equals(p.displayMarkdown())) {
             throw ApiException.badRequest("본문이 바뀌었습니다. 먼저 저장한 뒤 나눠 주세요.");
         }
         if (first.isBlank() || second.isBlank()) {

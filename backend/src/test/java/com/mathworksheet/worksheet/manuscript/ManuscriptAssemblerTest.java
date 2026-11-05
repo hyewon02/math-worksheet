@@ -262,4 +262,38 @@ class ManuscriptAssemblerTest {
             org.assertj.core.api.Assertions.assertThat(widthOf(new ProblemSnapshot.FigureSnapshot("a", "figures/a.png", 50))).contains("{width=4.1cm}");
         }
     }
+
+    @org.junit.jupiter.api.Nested
+    class 보기_상자 {
+
+        @Test
+        void 보기_줄과_항목을_상자_구역으로_감싼다() {
+            assertThat(ManuscriptAssembler.bogiBox("옳은 것을 고르시오.\n보기\nㄱ. 가\nㄴ. 나")).isEqualTo("옳은 것을 고르시오.\n\n::: bogi\nㄱ. 가\nㄴ. 나\n:::");
+        }
+
+        @Test
+        void 상자_뒤의_그림은_상자_밖에_둔다() {
+            assertThat(ManuscriptAssembler.bogiBox("고르시오.\n<보기>\nᄀ. 가\nㄴ. 나\n[그림:a]")).isEqualTo("고르시오.\n\n::: bogi\nᄀ. 가\nㄴ. 나\n:::\n\n[그림:a]");
+        }
+
+        @Test
+        void 항목이_하나뿐이거나_보기_줄이_없으면_그대로_둔다() {
+            assertThat(ManuscriptAssembler.bogiBox("보기\nㄱ. 가\n이어지는 글")).isEqualTo("보기\nㄱ. 가\n이어지는 글");
+            assertThat(ManuscriptAssembler.bogiBox("ㄱ. 가\nㄴ. 나")).isEqualTo("ㄱ. 가\nㄴ. 나");
+        }
+
+        @Test
+        void 이미_구역이_있으면_건드리지_않는다() {
+            String body = "::: bogi\nㄱ. 가\n:::\n보기\nㄱ. 가\nㄴ. 나";
+            assertThat(ManuscriptAssembler.bogiBox(body)).isEqualTo(body);
+        }
+    }
+
+    @Test
+    void 표시_보정이_있으면_원고에_그_글자를_쓰고_저장_본문은_그대로_스냅샷에_남는다() {
+        ProblemSnapshot p = new ProblemSnapshot(1L, 0, ProblemType.SHORT, "각의 크 기", List.of(), "4", AnswerStatus.ENTERED, "출처", List.of(), null,
+                null, null, null, false, "각의 크기");
+        assertThat(assembler.assemble(List.of(item(p, SpaceSize.NORMAL)), layout).markdown()).contains("각의 크기").doesNotContain("크 기");
+        assertThat(p.bodyMarkdown()).isEqualTo("각의 크 기");
+    }
 }

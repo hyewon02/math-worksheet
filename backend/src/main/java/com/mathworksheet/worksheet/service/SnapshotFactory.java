@@ -26,7 +26,7 @@ public class SnapshotFactory {
                 p.getChoices().stream().map(c -> new ChoiceSnapshot(c.getNumber(), c.getContentMarkdown(), c.isImageType())).toList(),
                 p.getAnswer(), p.getAnswerStatus(), p.source(), figures(p.getFigures()), group,
                 p.getDifficulty(), p.getExplanationSummary(), p.getRubric(),
-                p.getOriginProblemId() != null || p.getSourceKind() != SourceKind.ORIGINAL);
+                p.getOriginProblemId() != null || p.getSourceKind() != SourceKind.ORIGINAL, p.displayMarkdown());
     }
 
     /** 스냅샷을 뜬 뒤 문제나 공통 지문이 수정되었는지 */

@@ -11,6 +11,7 @@ import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
 
 import com.mathworksheet.common.ApiException;
+import com.mathworksheet.problem.quality.DisplayEdits;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -38,6 +39,8 @@ import jakarta.persistence.Version;
 @Entity
 @Table(name = "problem")
 public class Problem {
+
+    private static final com.fasterxml.jackson.databind.ObjectMapper DISPLAY_JSON = new com.fasterxml.jackson.databind.ObjectMapper();
 
     /** 객관식 정답: ① 하나, 또는 "모두 고르시오" 문제의 "①, ④" */
     private static final Pattern CHOICE_ANSWER = Pattern.compile("[①②③④⑤](\\s*,\\s*[①②③④⑤])*");
@@ -158,6 +161,11 @@ public class Problem {
     @Lob
     private String rubric;
 
+    /** 표시 보정 자리(JSON, {@link DisplayEdits}). 저장 본문은 그대로이고 Word·화면에 보일 때만 적용한다. 본문을 고치면 비운다 */
+    @Lob
+    @Column(name = "display_edits")
+    private String displayEdits;
+
     /** AI 처리 기록(모델·시각·검산 결과, JSON 줄) */
     @Lob
     @Column(name = "ai_log")
@@ -268,6 +276,9 @@ public class Problem {
                         boolean imageChoices) {
         boolean contentChanged = !bodyMarkdown.equals(this.bodyMarkdown) || !choiceContents.equals(choiceContents())
                 || imageChoices != hasImageChoices();
+        if (!bodyMarkdown.equals(this.bodyMarkdown)) {
+            this.displayEdits = null;
+        }
         this.type = type;
         this.bodyMarkdown = bodyMarkdown;
         this.page = page;
@@ -517,6 +528,29 @@ public class Problem {
     /** AI 처리 기록 한 줄을 덧붙인다 */
     public void appendAiLog(String line) {
         this.aiLog = aiLog == null || aiLog.isBlank() ? line : aiLog + "\n" + line;
+    }
+
+    public void setDisplayEdits(List<DisplayEdits.Edit> edits) {
+        try {
+            this.displayEdits = edits.isEmpty() ? null : DISPLAY_JSON.writeValueAsString(edits);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** 보정을 적용한 본문(Word·화면용). 보정할 것이 없으면 null. 범위 검사를 통과하지 못하면 적용하지 않는다 */
+    public String displayMarkdown() {
+        if (displayEdits == null || displayEdits.isBlank()) {
+            return null;
+        }
+        try {
+            List<DisplayEdits.Edit> edits = DISPLAY_JSON.readValue(displayEdits,
+                    DISPLAY_JSON.getTypeFactory().constructCollectionType(List.class, DisplayEdits.Edit.class));
+            String shown = DisplayEdits.apply(bodyMarkdown, edits);
+            return DisplayEdits.onlyAllowed(bodyMarkdown, shown) ? shown : null;
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            return null;
+        }
     }
 
     /** 시험지에 쓸 수 있는 문제(제외가 아님) */

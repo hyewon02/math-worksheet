@@ -98,8 +98,9 @@ public final class TextLayerReader {
 
         private void flush() {
             String s = text.toString().strip();
+            boolean trailingSpace = !s.isEmpty() && Character.isWhitespace(text.charAt(text.length() - 1));
             if (!s.isEmpty() && maxX > minX) {
-                lines.add(new TextLine(s, minX, minY, maxX - minX, maxY - minY, minFont == Double.MAX_VALUE ? 0 : minFont));
+                lines.add(new TextLine(s, minX, minY, maxX - minX, maxY - minY, minFont == Double.MAX_VALUE ? 0 : minFont, trailingSpace));
             }
             reset();
         }

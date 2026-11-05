@@ -31,7 +31,9 @@ type MathTarget = { tex: string; apply: (tex: string) => void }
  */
 export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext = false, onSavedNext }: Props) {
   const [type, setType] = useState<ProblemType>(problem.type)
-  const [body, setBody] = useState(problem.bodyMarkdown)
+  // 표시 보정이 있으면 보이는 글자로 고친다. 손대지 않고 저장하면 저장 본문은 그대로다
+  const shownBody = problem.displayMarkdown ?? problem.bodyMarkdown
+  const [body, setBody] = useState(shownBody)
   const [choices, setChoices] = useState<string[]>(problem.choices.map((c) => c.contentMarkdown))
   const [answer, setAnswer] = useState(problem.answer ?? '')
   const [answerLater, setAnswerLater] = useState(problem.answerStatus === 'LATER')
@@ -43,7 +45,7 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
   const [saving, setSaving] = useState(false)
   const [math, setMath] = useState<MathTarget | null>(null)
   const [version, setVersion] = useState(problem.version)
-  const [savedBody, setSavedBody] = useState(problem.bodyMarkdown)
+  const [savedBody, setSavedBody] = useState(shownBody)
   const [goNext, setGoNext] = useState(hasNext)
   const editor = useRef<EditorHandle>(null)
 
@@ -100,7 +102,7 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
       const result = await api.put<EditResult>(`/api/problems/${problem.id}`, {
         version,
         type,
-        bodyMarkdown: body,
+        bodyMarkdown: body === shownBody ? problem.bodyMarkdown : body,
         choices: type === 'CHOICE' ? choices : [],
         answer: answerLater ? null : answer,
         answerLater,
@@ -108,7 +110,7 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
         rubric,
       })
       setVersion(result.problem.version)
-      setSavedBody(result.problem.bodyMarkdown)
+      setSavedBody(result.problem.displayMarkdown ?? result.problem.bodyMarkdown)
       setFailedMath(result.failedMath)
       if (markOk && result.failedMath.length === 0) {
         await api.post(`/api/problems/${problem.id}/ok`)

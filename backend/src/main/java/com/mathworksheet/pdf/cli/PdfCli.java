@@ -94,6 +94,7 @@ public final class PdfCli {
             case "inspect" -> inspect(o);
             case "convert" -> convert(o);
             case "split" -> split(o);
+            case "display" -> display(o);
             case "answers" -> answers(o);
             case "figures" -> figures(o);
             case "text" -> text(o);
@@ -155,6 +156,33 @@ public final class PdfCli {
         System.out.printf("%s: 요청 %d쪽, 저장본 %d쪽, 새로 변환 %d쪽(%s)%n", pdf.getFileName(), pages.size(),
                 pages.stream().filter(before::contains).count(), r.converted().size(),
                 r.converted().isEmpty() ? "호출 없음" : PageSet.format(r.converted()));
+        return 0;
+    }
+
+    /** 표시 보정 측정: 문제마다 □ 넣을 자리와 뺄 공백을 앞뒤 글자와 함께 적는다(Mathpix 호출 없음) */
+    static int display(Map<String, String> o) {
+        Path pdf = Path.of(require(o, "pdf"));
+        PageInputs.Loaded loaded = load(pdf, PageSet.parse(require(o, "pages")), o);
+        PdfProblemSplitter.Result r = new PdfProblemSplitter(SectionRules.defaults()).split(loaded.inputs());
+        int spaces = 0;
+        int boxes = 0;
+        int touched = 0;
+        StringBuilder md = new StringBuilder();
+        for (var p : r.problems()) {
+            var pages = loaded.inputs().stream().filter(i -> p.pages().contains(i.mathpix().page())).toList();
+            var edits = com.mathworksheet.problem.quality.DisplayEdits.compute(p.body(), pages);
+            touched += edits.isEmpty() ? 0 : 1;
+            for (var e : edits) {
+                String near = p.body().substring(Math.max(0, e.at() - 8), e.at()) + "|" + (e.delete() > 0 ? "" : e.insert() + "|")
+                        + p.body().substring(Math.min(p.body().length(), e.at() + e.delete()), Math.min(p.body().length(), e.at() + e.delete() + 8));
+                spaces += e.delete();
+                boxes += e.delete() == 0 ? 1 : 0;
+                md.append(e.delete() > 0 ? "공백 " : "빈칸 ").append(p.page()).append("쪽 ").append(p.label()).append(": ")
+                        .append(near.replace("\n", "⏎")).append('\n');
+            }
+        }
+        write(Path.of(require(o, "out")).resolve("display.md"), md.toString());
+        System.out.printf("%s: 문제 %d개 중 보정 %d개, 공백 %d, 빈칸 %d%n", pdf.getFileName(), r.problems().size(), touched, spaces, boxes);
         return 0;
     }
 

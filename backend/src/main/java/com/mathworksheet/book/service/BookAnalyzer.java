@@ -42,6 +42,7 @@ import com.mathworksheet.pdf.split.SectionRules;
 import com.mathworksheet.problem.domain.Problem;
 import com.mathworksheet.problem.domain.ProblemType;
 import com.mathworksheet.problem.quality.DifficultyMarks;
+import com.mathworksheet.problem.quality.DisplayEdits;
 import com.mathworksheet.problem.quality.ProblemChecks;
 import com.mathworksheet.problem.structure.ProblemStructurer;
 import com.mathworksheet.problem.quality.SimpleRule;
@@ -201,6 +202,7 @@ public class BookAnalyzer {
         }
         Problem p = new Problem(type, body, book.getTitle(), "중" + book.getGrade(), e.printedPage(), e.label());
         choices.forEach(p::addChoice);
+        p.setDisplayEdits(DisplayEdits.compute(body, loaded.inputs().stream().filter(i -> e.pages().contains(i.mathpix().page())).toList()));
         if (choicesFailed) {
             p.flag("보기를 나누지 못함");
         }

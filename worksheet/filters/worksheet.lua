@@ -847,6 +847,24 @@ end
 
 ------------------------------------------------------------------------
 
+-- 네모 빈칸 □: Word는 이 글자를 영문 글꼴로 그려 아주 작게 찍힌다. 한글 글꼴로 그리게 한다(글자는 그대로라 역변환 비교에 영향이 없다)
+local BOX = '□'
+
+function box_runs(el)
+  if not el.text:find(BOX, 1, true) then return nil end
+  local out = pandoc.List()
+  local at = 1
+  while true do
+    local from, to = el.text:find(BOX, at, true)
+    if not from then break end
+    if from > at then out:insert(pandoc.Str(el.text:sub(at, from - 1))) end
+    out:insert(pandoc.RawInline('openxml', '<w:r><w:rPr><w:rFonts w:hint="eastAsia"/></w:rPr><w:t>' .. BOX .. '</w:t></w:r>'))
+    at = to + 1
+  end
+  if at <= #el.text then out:insert(pandoc.Str(el.text:sub(at))) end
+  return out
+end
+
 function Pandoc(doc)
   local a = doc.meta.answers
   ANSWERS = (a == true) or (a ~= nil and pandoc.utils.stringify(a) == 'true')
@@ -907,6 +925,6 @@ function Pandoc(doc)
   difficulty:extend(body)
   body = difficulty
 
-  doc.blocks = body
+  doc.blocks = pandoc.Blocks(body):walk({ Str = box_runs })
   return doc
 end

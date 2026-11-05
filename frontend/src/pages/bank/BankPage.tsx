@@ -371,7 +371,7 @@ function ProblemCard(p: {
       {pr.qualityReasons.length > 0 && <p className="warning-inline">{pr.qualityReasons.join(' · ')}</p>}
       <div className="sheet-column">
         {pr.group && <div className="group-stem rendered" dangerouslySetInnerHTML={render(pr.group.stemMarkdown)} />}
-        <div className="rendered" dangerouslySetInnerHTML={render(pr.bodyMarkdown)} />
+        <div className="rendered" dangerouslySetInnerHTML={render(pr.displayMarkdown ?? pr.bodyMarkdown)} />
         {pr.choices.length > 0 && pr.choices.every((c) => c.imageType) && (
           <div className="image-choices rendered" dangerouslySetInnerHTML={render(pr.choices[0].contentMarkdown)} />
         )}

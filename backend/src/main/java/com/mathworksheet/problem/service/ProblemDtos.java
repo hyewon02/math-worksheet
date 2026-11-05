@@ -99,7 +99,7 @@ public final class ProblemDtos {
                               AnswerStatus answerStatus, QualityStatus qualityStatus, List<String> qualityReasons, GroupView group, Integer groupOrder,
                               List<FigureView> figures, Long originProblemId, String explanationSummary, String rubric,
                               String difficulty, boolean essay, boolean simple, SourceKind sourceKind, SourceView source,
-                              Long bookId, Long unitId, Long typeId) {
+                              Long bookId, Long unitId, Long typeId, String displayMarkdown) {
 
         public static ProblemView of(Problem p) {
             GroupView group = p.getGroup() == null ? null : new GroupView(p.getGroup().getId(),
@@ -113,7 +113,7 @@ public final class ProblemDtos {
                     group, p.getGroupOrder(),
                     p.getFigures().stream().map(f -> figure(f.getMarker(), f.getDisplayWidth(), f.getWidthCm())).toList(),
                     p.getOriginProblemId(), p.getExplanationSummary(), p.getRubric(), p.getDifficulty(), p.isEssay(),
-                    p.isSimple(), p.getSourceKind(), source(p), p.getBookId(), p.getUnitId(), p.getTypeId());
+                    p.isSimple(), p.getSourceKind(), source(p), p.getBookId(), p.getUnitId(), p.getTypeId(), p.displayMarkdown());
         }
 
         private static SourceView source(Problem p) {
