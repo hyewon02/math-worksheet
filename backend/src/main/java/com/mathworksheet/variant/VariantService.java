@@ -257,7 +257,7 @@ public class VariantService {
                 if (body.contains("[그림:" + f.getMarker() + "]")) {
                     String marker = lifecycle.copyFigure(f, "v" + copy.getId());
                     renamed.put(f.getMarker(), marker);
-                    copy.addFigure(marker, ImageStorage.figurePath(marker), f.getDisplayWidth());
+                    copy.addFigure(marker, ImageStorage.figurePath(marker), f.getDisplayWidth(), f.getWidthCm());
                 }
             }
             body = ProblemLifecycleService.rename(body, renamed);
@@ -271,7 +271,7 @@ public class VariantService {
                 } catch (IOException e) {
                     throw new UncheckedIOException("그림을 저장할 수 없습니다", e);
                 }
-                copy.addFigure(marker, ImageStorage.figurePath(marker), drawn.displayWidth());
+                copy.addFigure(marker, ImageStorage.figurePath(marker), drawn.displayWidth(), drawn.widthCm());
                 body = body.replace(AiTasks.TemplateFigure.placeholder(i + 1), "[그림:" + marker + "]");
             }
         }

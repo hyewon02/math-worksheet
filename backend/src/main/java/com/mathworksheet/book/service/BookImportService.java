@@ -522,6 +522,7 @@ public class BookImportService {
         } finally {
             progress.clear(book.getId());
         }
+        analyzed.forEach(BookAnalyzer::applyChecks);
         long check = analyzed.stream().filter(a -> !a.problem().qualityReasonList().isEmpty()).count();
         String aiNote = !ai.ran() ? " AI 키가 없어 분류·요약을 하지 않았습니다."
                 : ai.stoppedBy() != null ? " AI 비용 상한에서 멈췄습니다." : String.format(" AI 비용 $%.2f.", ai.dollars());

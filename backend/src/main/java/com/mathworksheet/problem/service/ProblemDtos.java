@@ -56,6 +56,27 @@ public final class ProblemDtos {
                               boolean answerLater, String explanationSummary, String rubric) {
     }
 
+    /**
+     * 합쳐진 문제 나누기. 앞뒤를 이으면 저장된 본문과 같아야 한다.
+     *
+     * @param version 화면이 불러온 version
+     */
+    public record ProblemSplit(@NotNull(message = "version이 필요합니다.") Long version, String first, String second) {
+    }
+
+    /**
+     * 문제 고르기 화면의 칩 숫자. 다른 조건은 그대로 두고 해당 칸만 바꿔 센다.
+     *
+     * @param total      품질 상태 조건 없이(정상 + 확인 필요)
+     * @param check      확인 필요
+     * @param excluded   제외
+     * @param types      형식별
+     * @param difficulty 하·중·상별
+     */
+    public record Facets(long total, long check, long excluded, java.util.Map<ProblemType, Long> types,
+                         java.util.Map<String, Long> difficulty) {
+    }
+
     /** @param failedMath Word 수식으로 바뀌지 않는 수식(저장은 하고 확인 필요로 표시) */
     public record EditResult(ProblemView problem, List<String> failedMath, String warning) {
     }
@@ -67,7 +88,7 @@ public final class ProblemDtos {
     public record ChoiceView(int number, String contentMarkdown, boolean imageType) {
     }
 
-    public record FigureView(String marker, String url, int displayWidth) {
+    public record FigureView(String marker, String url, int displayWidth, Double widthCm) {
     }
 
     public record GroupView(Long id, String stemMarkdown, List<FigureView> figures) {
@@ -83,14 +104,14 @@ public final class ProblemDtos {
         public static ProblemView of(Problem p) {
             GroupView group = p.getGroup() == null ? null : new GroupView(p.getGroup().getId(),
                     p.getGroup().getStemMarkdown(),
-                    p.getGroup().getFigures().stream().map(f -> figure(f.getMarker(), f.getDisplayWidth())).toList());
+                    p.getGroup().getFigures().stream().map(f -> figure(f.getMarker(), f.getDisplayWidth(), f.getWidthCm())).toList());
             return new ProblemView(p.getId(), p.getVersion(), p.getType(), p.getTextbook(), p.getGrade(), p.getPage(),
                     p.getOriginalNumber(), p.getBodyMarkdown(),
                     p.getChoices().stream().map(c -> new ChoiceView(c.getNumber(), c.getContentMarkdown(), c.isImageType())).toList(),
                     p.getAnswer(), p.getAnswerStatus(),
                     p.getQualityStatus(), p.qualityReasonList(),
                     group, p.getGroupOrder(),
-                    p.getFigures().stream().map(f -> figure(f.getMarker(), f.getDisplayWidth())).toList(),
+                    p.getFigures().stream().map(f -> figure(f.getMarker(), f.getDisplayWidth(), f.getWidthCm())).toList(),
                     p.getOriginProblemId(), p.getExplanationSummary(), p.getRubric(), p.getDifficulty(), p.isEssay(),
                     p.isSimple(), p.getSourceKind(), source(p), p.getBookId(), p.getUnitId(), p.getTypeId());
         }
@@ -102,8 +123,8 @@ public final class ProblemDtos {
                     .orElse(null);
         }
 
-        private static FigureView figure(String marker, int displayWidth) {
-            return new FigureView(marker, "/api/figures/" + marker, displayWidth);
+        private static FigureView figure(String marker, int displayWidth, Double widthCm) {
+            return new FigureView(marker, "/api/figures/" + marker, displayWidth, widthCm);
         }
     }
 }

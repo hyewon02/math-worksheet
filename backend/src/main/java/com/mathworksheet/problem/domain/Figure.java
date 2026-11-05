@@ -44,6 +44,10 @@ public class Figure {
     @Column(name = "display_width", nullable = false)
     private int displayWidth;
 
+    /** 인쇄 너비(cm). 있으면 display_width보다 먼저 쓴다(설계서 9장). 선생님이 크기를 고르면 비운다 */
+    @Column(name = "width_cm")
+    private Double widthCm;
+
     /** 처음 잘라내거나 올린 그림(손질 전). 비어 있으면 filePath가 처음 그림이다 */
     @Column(name = "original_path", length = 500)
     private String originalPath;
@@ -81,6 +85,15 @@ public class Figure {
             throw com.mathworksheet.common.ApiException.badRequest("그림 크기는 단 너비의 30%, 50%, 80%, 100% 중에서 골라 주세요.");
         }
         this.displayWidth = displayWidth;
+        this.widthCm = null;
+    }
+
+    public void printWidth(Double widthCm) {
+        this.widthCm = widthCm;
+    }
+
+    public Double getWidthCm() {
+        return widthCm;
     }
 
     /**

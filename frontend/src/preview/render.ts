@@ -14,6 +14,8 @@ export interface FigureInfo {
   url: string
   /** 문제지 단 너비 대비 %(30/50/80/100). 미리보기도 같은 비율로 그린다 */
   displayWidth: number
+  /** 인쇄 너비(cm). 있으면 단 너비 대비 %보다 먼저 쓴다 */
+  widthCm?: number | null
 }
 
 export interface RenderOptions {
@@ -170,7 +172,7 @@ function inline(span: Span, o: RenderOptions): string {
 
 function text(s: string): string {
   // 마크다운 이스케이프(\<보기\>)는 글자만 보인다(Pandoc과 같음)
-  return escapeHtml(s.replace(/\\([<>*_\[\]#])/g, '$1')).replace(/\n/g, ' ')
+  return escapeHtml(s.replace(/\\([<>*_\[\]#%&$])/g, '$1')).replace(/\n/g, ' ')
 }
 
 function math(tex: string, display: boolean, span: Span, o: RenderOptions): string {
@@ -187,11 +189,17 @@ function math(tex: string, display: boolean, span: Span, o: RenderOptions): stri
   return `<span class="${cls}" data-start="${span.start}" data-end="${span.start + span.text.length}"${title}>${rendered}</span>`
 }
 
+/** 내신형 2단의 단 너비(cm)와 그림 최대 비율(설계서 9장) */
+const COLUMN_CM = 8.2
+const MAX_FIGURE_PERCENT = 80
+
 /** 문제지처럼 단 너비 대비 비율로 그린다(미리보기 영역 = 한 단) */
 function figure(marker: string, o: RenderOptions): string {
   const info = o.figure?.(marker)
   if (!info) return `<span class="figure-missing">[그림 없음: ${escapeHtml(marker)}]</span>`
-  const width = Number.isFinite(info.displayWidth) ? Math.min(100, Math.max(10, info.displayWidth)) : 50
+  const width = info.widthCm
+    ? Math.min(MAX_FIGURE_PERCENT, Math.max(10, (info.widthCm / COLUMN_CM) * 100))
+    : Number.isFinite(info.displayWidth) ? Math.min(100, Math.max(10, info.displayWidth)) : 50
   return `<img class="figure" src="${escapeHtml(info.url)}" alt="${escapeHtml(marker)}" style="width: ${width}%" />`
 }
 

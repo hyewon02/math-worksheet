@@ -31,7 +31,10 @@ export default function PreviewCard({ problem, fallback }: { problem: ProblemVie
       <div className="sheet-column">
         {problem.group && <div className="group-stem rendered" dangerouslySetInnerHTML={render(problem.group.stemMarkdown)} />}
         <div className="rendered" dangerouslySetInnerHTML={render(problem.bodyMarkdown)} />
-        {problem.choices.length > 0 && (
+        {problem.choices.length > 0 && problem.choices.every((c) => c.imageType) && (
+          <div className="image-choices rendered" dangerouslySetInnerHTML={render(problem.choices[0].contentMarkdown)} />
+        )}
+        {problem.choices.length > 0 && !problem.choices.every((c) => c.imageType) && (
           <ol className="choices">
             {problem.choices.map((c) => (
               <li key={c.number}>

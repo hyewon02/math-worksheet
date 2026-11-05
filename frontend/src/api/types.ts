@@ -15,6 +15,8 @@ export interface FigureView {
   marker: string
   url: string
   displayWidth: number
+  /** 인쇄 너비(cm). 없으면 단 너비 대비 % */
+  widthCm?: number | null
 }
 
 export interface ProblemView {
@@ -48,6 +50,15 @@ export interface ProblemView {
   unitId: number | null
   /** 풀이 유형 */
   typeId: number | null
+}
+
+/** 문제 고르기 화면의 칩 숫자 */
+export interface Facets {
+  total: number
+  check: number
+  excluded: number
+  types: Record<ProblemType, number>
+  difficulty: Record<string, number>
 }
 
 /** 문제 고치기 저장 결과. failedMath: Word 수식으로 바뀌지 않는 수식 */

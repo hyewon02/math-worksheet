@@ -6,6 +6,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.time.Clock;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 
@@ -88,7 +89,7 @@ public class ProblemLifecycleService {
         for (Figure f : origin.getFigures()) {
             String marker = copyFigure(f, "p" + copy.getId());
             renamed.put(f.getMarker(), marker);
-            copy.addFigure(marker, ImageStorage.figurePath(marker), f.getDisplayWidth());
+            copy.addFigure(marker, ImageStorage.figurePath(marker), f.getDisplayWidth(), f.getWidthCm());
         }
         copy.edit(copy.getType(), rename(copy.getBodyMarkdown(), renamed),
                 copy.getChoices().stream().map(c -> rename(c.getContentMarkdown(), renamed)).toList(), copy.getPage(),
@@ -98,6 +99,50 @@ public class ProblemLifecycleService {
         }
         problems.flush();
         log.info("변형 문제 {} ← 원본 {}", copy.getId(), id);
+        return copy.getId();
+    }
+
+    // ---------- 문제 나누기 ----------
+
+    /**
+     * 합쳐진 문제를 두 문제로 나눈다(선생님이 고치기 화면에서 정한 자리). 글자는 바꾸지 않고 자리만 나눈다: 앞뒤를 이으면 저장된 본문과
+     * 공백까지 같아야 한다. 뒷부분에 있는 그림은 새 문제로 옮긴다(파일은 저장된 문제지가 쓸 수 있어 새 이름으로 복사).
+     *
+     * @return 새 문제 id
+     */
+    @Transactional
+    public Long split(Long id, ProblemDtos.ProblemSplit request) {
+        Problem p = find(id);
+        if (!java.util.Objects.equals(p.getVersion(), request.version())) {
+            throw ApiException.conflict();
+        }
+        if (p.getGroup() != null) {
+            throw ApiException.badRequest("공통 지문 문제는 나눌 수 없습니다.");
+        }
+        String first = request.first() == null ? "" : request.first();
+        String second = request.second() == null ? "" : request.second();
+        if (!(first + second).equals(p.getBodyMarkdown())) {
+            throw ApiException.badRequest("본문이 바뀌었습니다. 먼저 저장한 뒤 나눠 주세요.");
+        }
+        if (first.isBlank() || second.isBlank()) {
+            throw ApiException.badRequest("나누면 앞이나 뒤가 비어 있습니다. 나눌 자리에 커서를 두어 주세요.");
+        }
+        List<String> choices = p.getChoices().stream().map(c -> c.getContentMarkdown()).toList();
+        Problem copy = problems.save(p.splitOff(second.strip()));
+        Map<String, String> renamed = new HashMap<>();
+        for (Figure f : List.copyOf(p.getFigures())) {
+            if (second.contains("[그림:" + f.getMarker() + "]")) {
+                String marker = copyFigure(f, "p" + copy.getId());
+                renamed.put(f.getMarker(), marker);
+                copy.addFigure(marker, ImageStorage.figurePath(marker), f.getDisplayWidth(), f.getWidthCm());
+                p.removeFigure(f.getMarker());
+            }
+        }
+        copy.edit(copy.getType(), rename(copy.getBodyMarkdown(), renamed), List.of(), copy.getPage());
+        p.edit(p.getType(), first.strip(), choices, p.getPage(), p.hasImageChoices());
+        p.resolve(com.mathworksheet.problem.quality.ProblemChecks.MERGED);
+        problems.flush();
+        log.info("문제 {} 나눔 → 새 문제 {}", id, copy.getId());
         return copy.getId();
     }
 

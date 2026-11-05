@@ -59,6 +59,7 @@ public final class TextLayerReader {
         private double minY;
         private double maxX;
         private double maxY;
+        private double minFont;
 
         Collector() throws IOException {
             setSortByPosition(false);
@@ -75,6 +76,7 @@ public final class TextLayerReader {
                 maxX = Math.max(maxX, t.getXDirAdj() + t.getWidthDirAdj());
                 minY = Math.min(minY, t.getYDirAdj() - h);
                 maxY = Math.max(maxY, t.getYDirAdj());
+                minFont = Math.min(minFont, t.getFontSizeInPt());
             }
         }
 
@@ -97,7 +99,7 @@ public final class TextLayerReader {
         private void flush() {
             String s = text.toString().strip();
             if (!s.isEmpty() && maxX > minX) {
-                lines.add(new TextLine(s, minX, minY, maxX - minX, maxY - minY));
+                lines.add(new TextLine(s, minX, minY, maxX - minX, maxY - minY, minFont == Double.MAX_VALUE ? 0 : minFont));
             }
             reset();
         }
@@ -105,6 +107,7 @@ public final class TextLayerReader {
         private void reset() {
             text.setLength(0);
             minX = Double.MAX_VALUE;
+            minFont = Double.MAX_VALUE;
             minY = Double.MAX_VALUE;
             maxX = -Double.MAX_VALUE;
             maxY = -Double.MAX_VALUE;

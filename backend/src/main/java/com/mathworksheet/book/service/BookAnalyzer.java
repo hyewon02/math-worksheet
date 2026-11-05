@@ -42,10 +42,12 @@ import com.mathworksheet.pdf.split.SectionRules;
 import com.mathworksheet.problem.domain.Problem;
 import com.mathworksheet.problem.domain.ProblemType;
 import com.mathworksheet.problem.quality.DifficultyMarks;
+import com.mathworksheet.problem.quality.ProblemChecks;
 import com.mathworksheet.problem.structure.ProblemStructurer;
 import com.mathworksheet.problem.quality.SimpleRule;
 import com.mathworksheet.problem.repository.ProblemRepository;
 import com.mathworksheet.storage.ImageStorage;
+import com.mathworksheet.variant.FigureTemplateBridge;
 
 /**
  * 책 등록의 분석 단계(설계서 5장 A-4~A-7, A-10 일부): 확정한 구역 규칙으로 문제를 나누고, 정답지를 읽어 짝짓고,
@@ -110,7 +112,7 @@ public class BookAnalyzer {
                     for (AnswerMatcher.Match m : matches) {
                         ExtractedProblem e = m.problem();
                         Section section = sectionByName.get(SectionRules.key(e.section() == null ? "" : e.section()));
-                        out.add(save(book, unit, section, file, e, m, rendered));
+                        out.add(save(book, unit, section, file, e, m, rendered, loaded));
                     }
                 } finally {
                     deleteQuietly(work);
@@ -169,7 +171,7 @@ public class BookAnalyzer {
     }
 
     private Analyzed save(Book book, Unit unit, Section section, BookFile file, ExtractedProblem e, AnswerMatcher.Match m,
-                          Map<String, FigureRenderer.Rendered> rendered) {
+                          Map<String, FigureRenderer.Rendered> rendered, PageInputs.Loaded loaded) {
         ProblemType type = e.essay() ? ProblemType.ESSAY
                 : e.markers().kind() == ExtractedProblem.MarkerKind.CHOICES ? ProblemType.CHOICE : ProblemType.SHORT;
         String body = e.body();
@@ -220,7 +222,11 @@ public class BookAnalyzer {
             } catch (IOException ex) {
                 throw new UncheckedIOException("그림을 저장할 수 없습니다: " + f.getValue(), ex);
             }
-            p.addFigure(f.getValue(), ImageStorage.figurePath(f.getValue()), width(r.widthCm()));
+            p.addFigure(f.getValue(), ImageStorage.figurePath(f.getValue()), width(r.widthCm()), r.widthCm());
+            String small = ProblemChecks.figureTextTooSmall(r.widthCm(), minFigureTextPt(e, f.getKey(), loaded), FigureTemplateBridge.COLUMN_CM);
+            if (small != null) {
+                p.flag(small);
+            }
             colorful |= r.colorful();
         }
         if (!e.pages().isEmpty()) {
@@ -253,6 +259,21 @@ public class BookAnalyzer {
         }
         problems.save(p);
         return new Analyzed(p, e, m, !renamed.isEmpty() || body.contains("그림"));
+    }
+
+    /**
+     * AI 처리까지 끝난 문제에 "확인 필요" 규칙을 붙인다(정답 인용 뒤라야 정답 유무를 알 수 있다). 표시만 하고 고치지 않는다.
+     * 정답에 관한 사유가 이미 있으면 "정답 없음"을 겹쳐 붙이지 않는다.
+     */
+    static void applyChecks(Analyzed a) {
+        Problem p = a.problem();
+        int sub = a.extracted().markers().kind() == ExtractedProblem.MarkerKind.SUBQUESTIONS ? a.extracted().markers().count() : 0;
+        boolean answerFlagged = p.qualityReasonList().stream().anyMatch(r -> r.contains("정답") || r.contains("답을"));
+        for (String reason : ProblemChecks.reasons(p.getBodyMarkdown(), p.getAnswer(), sub)) {
+            if (!(reason.equals(ProblemChecks.NO_ANSWER) && answerFlagged)) {
+                p.flag(reason);
+            }
+        }
     }
 
     /** 최종 답을 정답 칸과 하위 문항별 정답(JSON)에 넣는다. 객관식인데 ①~⑤ 모양이 아니면 정답 칸은 비우고 확인 필요 */
@@ -292,7 +313,34 @@ public class BookAnalyzer {
         return TABLE_FRAGMENT.matcher(text).find();
     }
 
-    /** 그림 너비(단 너비 대비 %): 실제 크기에 가깝게 */
+    /** 그림 영역 안 글자 층에서 가장 작은 글자 크기(pt). 글자가 그림으로 되어 있어 없으면 null */
+    private static Double minFigureTextPt(ExtractedProblem e, String marker, PageInputs.Loaded loaded) {
+        ExtractedProblem.Figure figure = e.figures().stream().filter(x -> x.marker().equals(marker)).findFirst().orElse(null);
+        if (figure == null) {
+            return null;
+        }
+        for (var in : loaded.inputs()) {
+            if (in.mathpix().page() == figure.page() && in.text() != null && in.mathpix().width() > 0) {
+                return minTextPt(in.text().lines(), figure.region(), in.text().width() / in.mathpix().width());
+            }
+        }
+        return null;
+    }
+
+    /** @param scale Mathpix px → pt */
+    static Double minTextPt(List<com.mathworksheet.pdf.inspect.TextLine> lines, com.mathworksheet.pdf.layout.MathpixPage.Region r, double scale) {
+        Double min = null;
+        for (var line : lines) {
+            boolean inside = line.x() >= r.x() * scale && line.right() <= (r.x() + r.width()) * scale
+                    && line.y() >= r.y() * scale && line.bottom() <= (r.y() + r.height()) * scale;
+            if (inside && !line.text().isBlank() && line.fontSize() > 0 && (min == null || line.fontSize() < min)) {
+                min = line.fontSize();
+            }
+        }
+        return min;
+    }
+
+    /** 그림 너비(단 너비 대비 %): 선생님이 고르는 칸의 기본값. 문제지에는 인쇄 너비를 쓴다 */
     static int width(double cm) {
         return cm < 4 ? 30 : cm < 7 ? 50 : cm < 10 ? 80 : 100;
     }

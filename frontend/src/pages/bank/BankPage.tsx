@@ -2,16 +2,17 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, ApiError, query } from '../../api/client'
 import { GRADES } from '../../api/types'
-import type { Page, ProblemType, ProblemView, QualityStatus } from '../../api/types'
-import ProblemEditDialog from '../../components/edit/ProblemEditDialog'
+import type { Facets, Page, ProblemType, ProblemView, QualityStatus } from '../../api/types'
+import ProblemDetailDialog from '../../components/edit/ProblemDetailDialog'
 import { answerForDisplay, renderMarkdown } from '../../preview/render'
 import { addProblem, contains } from '../compose/draft'
 import { useDraft } from '../compose/useDraft'
 import type { BookDetail, BookRow } from '../books/books'
+import { addSelected, allSelected, toggleAll, toggleChip, toggleSelected, type Selection } from './bank'
 
 const CIRCLED = ['①', '②', '③', '④', '⑤']
 const TYPE_LABEL: Record<ProblemType, string> = { CHOICE: '객관식', SHORT: '단답형', ESSAY: '서술형' }
-const PAGE_SIZE = 20
+const PAGE_SIZE = 60
 const STATUS_LABEL: Record<QualityStatus, string> = { NORMAL: '정상', CHECK: '확인 필요', EXCLUDED: '제외' }
 
 interface Filter {
@@ -43,21 +44,25 @@ const EMPTY: Filter = {
 }
 
 /**
- * 문제은행(설계서 7장): 교재·학년·유형·품질 상태·정답 미입력 필터, 본문 검색, 등록 시간순.
- * 카드는 문제지처럼 그리고, 담기·정답 바로 고치기·이상 없음·제외·다시 쓰기를 둔다(휴지통은 없다).
+ * 문제은행(설계서 7장): 문제를 직접 고르면서 고치는 화면. 조건 칩(확인 필요·형식·난이도, 개수 표시), 책·단원·유형 거르기, 본문 검색.
+ * 카드 → 자세히(원본 쪽과 함께 보기) → 수정. 여러 문제를 골라 한 번에 담거나 제외한다.
+ * 담는 것은 검수가 아니다: 품질 상태를 바꾸지 않고, 시험지 미리보기에서 마지막으로 확인한다(14장 11-03).
  */
 export default function BankPage() {
-  // /bank?book=3: 책 화면의 "문제 둘러보기"
+  // /bank?book=3: 책 화면의 "이 책의 문제 고르기"
   const [params] = useSearchParams()
   const initial = { ...EMPTY, bookId: params.get('book') ?? '' }
   const [filter, setFilter] = useState<Filter>(initial)
   const [applied, setApplied] = useState<Filter>(initial)
   const [page, setPage] = useState(0)
   const [result, setResult] = useState<Page<ProblemView> | null>(null)
+  const [facets, setFacets] = useState<Facets | null>(null)
   const [textbooks, setTextbooks] = useState<string[]>([])
   const [books, setBooks] = useState<BookRow[]>([])
   const [detail, setDetail] = useState<BookDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [selection, setSelection] = useState<Selection>({})
+  const [opened, setOpened] = useState<{ ids: number[]; id: number } | null>(null)
   const [draft, setDraft] = useDraft()
 
   useEffect(() => {
@@ -74,19 +79,18 @@ export default function BankPage() {
   const typeNames = Object.fromEntries((detail?.types ?? []).map((t) => [t.id, t.name]))
 
   const load = useCallback(async () => {
+    const condition = {
+      ...applied,
+      answerMissing: applied.answerMissing || undefined,
+      variants: applied.variants || undefined,
+    }
     try {
-      setResult(
-        await api.get<Page<ProblemView>>(
-          '/api/problems' +
-            query({
-              ...applied,
-              answerMissing: applied.answerMissing || undefined,
-              variants: applied.variants || undefined,
-              page,
-              size: PAGE_SIZE,
-            }),
-        ),
-      )
+      const [list, counts] = await Promise.all([
+        api.get<Page<ProblemView>>('/api/problems' + query({ ...condition, page, size: PAGE_SIZE })),
+        api.get<Facets>('/api/problems/facets' + query(condition)),
+      ])
+      setResult(list)
+      setFacets(counts)
       setError(null)
     } catch (e) {
       setError((e as ApiError).message)
@@ -105,6 +109,37 @@ export default function BankPage() {
     setPage(0)
     setApplied(filter)
   }
+
+  /** 칩은 누르면 바로 거른다 */
+  const chip = (key: 'status' | 'type' | 'difficulty', value: string) => {
+    const next = { ...filter, [key]: toggleChip(filter[key], value) }
+    setFilter(next)
+    setApplied({ ...applied, [key]: next[key] })
+    setPage(0)
+  }
+
+  const toggleAdd = (p: ProblemView) =>
+    setDraft(contains(draft, p.id) ? { ...draft, items: draft.items.filter((i) => i.problemId !== p.id) } : addProblem(draft, p))
+
+  const picked = Object.values(selection)
+
+  const addPicked = () => {
+    setDraft(addSelected(draft, selection))
+    setSelection({})
+  }
+
+  const excludePicked = async () => {
+    if (!window.confirm(`고른 ${picked.length}문제를 제외할까요? 다음 시험지부터 쓰지 않습니다(다시 쓰기로 되돌릴 수 있음).`)) return
+    try {
+      for (const p of picked) await api.post(`/api/problems/${p.id}/exclude`)
+      setSelection({})
+    } catch (e) {
+      setError((e as ApiError).message)
+    }
+    load()
+  }
+
+  const list = result?.content ?? []
 
   return (
     <div className="page bank-page">
@@ -156,34 +191,10 @@ export default function BankPage() {
             ))}
           </select>
         )}
-        <select value={filter.difficulty} onChange={(e) => setFilter({ ...filter, difficulty: e.target.value })}>
-          <option value="">모든 난이도</option>
-          {['하', '중', '상'].map((d) => (
-            <option key={d} value={d}>
-              난이도 {d}
-            </option>
-          ))}
-        </select>
         <select value={filter.grade} onChange={(e) => setFilter({ ...filter, grade: e.target.value })}>
           <option value="">모든 학년</option>
           {GRADES.map((g) => (
             <option key={g}>{g}</option>
-          ))}
-        </select>
-        <select value={filter.type} onChange={(e) => setFilter({ ...filter, type: e.target.value })}>
-          <option value="">모든 형식</option>
-          {(Object.keys(TYPE_LABEL) as ProblemType[]).map((t) => (
-            <option key={t} value={t}>
-              {TYPE_LABEL[t]}
-            </option>
-          ))}
-        </select>
-        <select value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value })}>
-          <option value="">정상·확인 필요</option>
-          {(Object.keys(STATUS_LABEL) as QualityStatus[]).map((s) => (
-            <option key={s} value={s}>
-              {STATUS_LABEL[s]}만
-            </option>
           ))}
         </select>
         <label>
@@ -215,21 +226,61 @@ export default function BankPage() {
         </button>
       </section>
 
+      {facets && (
+        <section className="card">
+          <div className="chips">
+            <strong>상태</strong>
+            <button className={applied.status === '' ? 'chip active' : 'chip'} onClick={() => applied.status && chip('status', applied.status)}>
+              전체 {facets.total}
+            </button>
+            <button className={applied.status === 'CHECK' ? 'chip warning active' : 'chip warning'} onClick={() => chip('status', 'CHECK')}>
+              {STATUS_LABEL.CHECK} {facets.check}
+            </button>
+            <button className={applied.status === 'EXCLUDED' ? 'chip active' : 'chip'} onClick={() => chip('status', 'EXCLUDED')}>
+              {STATUS_LABEL.EXCLUDED} {facets.excluded}
+            </button>
+          </div>
+          <div className="chips">
+            <strong>형식</strong>
+            {(Object.keys(TYPE_LABEL) as ProblemType[]).map((t) => (
+              <button key={t} className={applied.type === t ? 'chip active' : 'chip'} onClick={() => chip('type', t)}>
+                {TYPE_LABEL[t]} {facets.types[t] ?? 0}
+              </button>
+            ))}
+          </div>
+          <div className="chips">
+            <strong>난이도</strong>
+            {['하', '중', '상'].map((d) => (
+              <button key={d} className={applied.difficulty === d ? 'chip active' : 'chip'} onClick={() => chip('difficulty', d)}>
+                {d} {facets.difficulty[d] ?? 0}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {error && <div className="error">{error}</div>}
       {result && (
         <>
-          <p className="help">
-            {result.totalElements}문제 · {applied.bookId ? '책 순서' : '최근 등록 순'}
-          </p>
+          <div className="row select-all">
+            <label>
+              <input type="checkbox" checked={allSelected(selection, list)} onChange={() => setSelection(toggleAll(selection, list))} /> 전체 선택
+            </label>
+            <span className="help">
+              {result.totalElements}문제 · {applied.bookId ? '책 순서' : '최근 등록 순'}
+            </span>
+          </div>
           <div className="cards">
-            {result.content.map((p) => (
+            {list.map((p) => (
               <ProblemCard
                 typeName={p.typeId != null ? typeNames[p.typeId] : undefined}
                 key={p.id}
                 problem={p}
                 added={contains(draft, p.id)}
-                onAdd={() => setDraft(addProblem(draft, p))}
-                onRemove={() => setDraft({ ...draft, items: draft.items.filter((i) => i.problemId !== p.id) })}
+                selected={!!selection[p.id]}
+                onSelect={() => setSelection(toggleSelected(selection, p))}
+                onToggleAdd={() => toggleAdd(p)}
+                onOpen={() => setOpened({ ids: list.map((x) => x.id), id: p.id })}
                 onChanged={load}
                 onError={setError}
               />
@@ -251,6 +302,29 @@ export default function BankPage() {
         </>
       )}
 
+      {picked.length > 0 && (
+        <div className="row select-bar">
+          <strong>{picked.length}개 선택</strong>
+          <button className="primary" onClick={addPicked}>
+            담기
+          </button>
+          <button className="danger" onClick={excludePicked}>
+            제외
+          </button>
+          <button onClick={() => setSelection({})}>선택 풀기</button>
+        </div>
+      )}
+
+      {opened && (
+        <ProblemDetailDialog
+          ids={opened.ids}
+          startId={opened.id}
+          isAdded={(id) => contains(draft, id)}
+          onToggleAdd={toggleAdd}
+          onChanged={load}
+          onClose={() => setOpened(null)}
+        />
+      )}
     </div>
   )
 }
@@ -259,8 +333,10 @@ function ProblemCard(p: {
   problem: ProblemView
   typeName?: string
   added: boolean
-  onAdd: () => void
-  onRemove: () => void
+  selected: boolean
+  onSelect: () => void
+  onToggleAdd: () => void
+  onOpen: () => void
   onChanged: () => void
   onError: (m: string) => void
 }) {
@@ -269,7 +345,6 @@ function ProblemCard(p: {
   const figure = (m: string) => figures.find((f) => f.marker === m)
   const render = (text: string) => ({ __html: renderMarkdown(text, { figure }) })
   const [editing, setEditing] = useState(false)
-  const [editTarget, setEditTarget] = useState<ProblemView | null>(null)
 
   const act = async (path: string) => {
     try {
@@ -280,19 +355,12 @@ function ProblemCard(p: {
     }
   }
 
-  /** 복제해서 변형: 새 문제를 만들고 바로 그 문제의 고치기 창을 연다 */
-  const variant = async () => {
-    try {
-      const { id } = await api.post<{ id: number }>(`/api/problems/${pr.id}/variant`)
-      setEditTarget(await api.get<ProblemView>(`/api/problems/${id}`))
-    } catch (e) {
-      p.onError((e as ApiError).message)
-    }
-  }
+  const classes = ['problem-card', p.added ? 'added' : '', p.selected ? 'selected' : '', pr.qualityStatus === 'CHECK' ? 'needs-check' : '']
 
   return (
-    <article className={p.added ? 'problem-card added' : 'problem-card'}>
+    <article className={classes.filter(Boolean).join(' ')}>
       <header className="row">
+        <input type="checkbox" checked={p.selected} onChange={p.onSelect} aria-label="문제 고르기" />
         <strong>{[pr.textbook, pr.page != null ? `${pr.page}쪽` : null, pr.originalNumber ? `${pr.originalNumber}번` : null].filter(Boolean).join(' ')}</strong>
         <span className="badge">{TYPE_LABEL[pr.type]}</span>
         {pr.difficulty && <span className={`badge level-${pr.difficulty}`}>{pr.difficulty}</span>}
@@ -335,40 +403,11 @@ function ProblemCard(p: {
           </button>
         </div>
       )}
-      {pr.explanationSummary && (
-        <details className="summary-line">
-          <summary>해설 요약(AI)</summary>
-          <div className="rendered" dangerouslySetInnerHTML={render(pr.explanationSummary)} />
-        </details>
-      )}
       <footer className="row">
-        {p.added ? <button onClick={p.onRemove}>담기 취소</button> : <button className="primary" onClick={p.onAdd}>담기</button>}
-        <button onClick={() => setEditTarget(pr)}>고치기</button>
-        {pr.source && (
-          <a className="button" href={pr.source.imageUrl} target="_blank" rel="noreferrer">
-            원본 보기
-          </a>
-        )}
-        {pr.qualityStatus !== 'EXCLUDED' && <button onClick={variant}>복제해서 변형</button>}
+        {p.added ? <button onClick={p.onToggleAdd}>담기 취소</button> : <button className="primary" onClick={p.onToggleAdd}>담기</button>}
+        <button onClick={p.onOpen}>자세히</button>
         {pr.qualityStatus === 'CHECK' && <button onClick={() => act('ok')}>이상 없음</button>}
-        {pr.qualityStatus === 'EXCLUDED' ? (
-          <button onClick={() => act('reuse')}>다시 쓰기</button>
-        ) : (
-          <button className="danger" onClick={() => act('exclude')}>
-            제외
-          </button>
-        )}
       </footer>
-      {editTarget && (
-        <ProblemEditDialog
-          problem={editTarget}
-          onSaved={() => p.onChanged()}
-          onClose={() => {
-            setEditTarget(null)
-            p.onChanged()
-          }}
-        />
-      )}
     </article>
   )
 }

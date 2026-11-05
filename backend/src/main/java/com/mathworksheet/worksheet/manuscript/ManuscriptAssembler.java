@@ -228,12 +228,22 @@ public class ManuscriptAssembler {
             }
             String path = "images/" + marker + extension(figure.filePath());
             ctx.figureFiles.put(path, figure.filePath());
-            BigDecimal width = ctx.layout.columnWidth().multiply(BigDecimal.valueOf(figure.displayWidth()))
-                    .divide(BigDecimal.valueOf(100), 1, RoundingMode.HALF_UP);
+            BigDecimal width = width(figure, ctx.layout.columnWidth());
             m.appendReplacement(out, Matcher.quoteReplacement("![](" + path + "){width=" + cm(width) + "}"));
         }
         m.appendTail(out);
         return out.toString();
+    }
+
+    /** 그림이 차지할 수 있는 단 너비 비율(설계서 9장) */
+    private static final BigDecimal MAX_FIGURE_RATIO = new BigDecimal("0.8");
+
+    /** 인쇄 너비가 있으면 그 크기(단 너비의 80%까지), 없으면 단 너비 대비 %. 0.1cm 단위 */
+    private static BigDecimal width(FigureSnapshot figure, BigDecimal column) {
+        if (figure.widthCm() != null) {
+            return BigDecimal.valueOf(figure.widthCm()).min(column.multiply(MAX_FIGURE_RATIO)).setScale(1, RoundingMode.HALF_UP);
+        }
+        return column.multiply(BigDecimal.valueOf(figure.displayWidth())).divide(BigDecimal.valueOf(100), 1, RoundingMode.HALF_UP);
     }
 
     /** 정답 줄 맨 앞 하위 문항 번호("(1) ", "1) ", "1. ", "⑴ ", "① ")와 나머지 */

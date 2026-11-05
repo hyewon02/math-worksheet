@@ -43,6 +43,6 @@ public class SnapshotFactory {
     }
 
     private static List<FigureSnapshot> figures(List<Figure> figures) {
-        return figures.stream().map(f -> new FigureSnapshot(f.getMarker(), f.getFilePath(), f.getDisplayWidth())).toList();
+        return figures.stream().map(f -> new FigureSnapshot(f.getMarker(), f.getFilePath(), f.getDisplayWidth(), f.getWidthCm())).toList();
     }
 }

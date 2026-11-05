@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { api, ApiError } from '../../api/client'
 import type { EditResult, ProblemType, ProblemView } from '../../api/types'
+import { nextSubMarker } from '../../pages/bank/bank'
 import { renderMarkdown } from '../../preview/render'
 import MarkdownEditor, { type EditorHandle, findMathAt } from './MarkdownEditor'
 import MathEditDialog from './MathEditDialog'
@@ -12,7 +13,13 @@ interface Props {
   problem: ProblemView
   onSaved: (result: EditResult) => void
   onClose: () => void
+  /** 자세히 보기에서 열었을 때: 저장 뒤 다음 문제로 넘어갈 수 있다 */
+  hasNext?: boolean
+  onSavedNext?: () => void
 }
+
+/** "표" 단추가 넣는 틀. 칸 글자를 바꿔 쓴다 */
+const TABLE_TEMPLATE = '\n\\begin{tabular}{|c|c|}\n\\hline 제목 & 제목 \\\\\n\\hline 내용 & 내용 \\\\\n\\hline\n\\end{tabular}\n'
 
 /** 수식 편집 대상: 본문 편집기의 한 자리이거나 보기 칸 하나 */
 type MathTarget = { tex: string; apply: (tex: string) => void }
@@ -22,7 +29,7 @@ type MathTarget = { tex: string; apply: (tex: string) => void }
  * 원본 본문이 바뀌는 유일한 곳이라 선생님이 쓴 글자를 그대로 보낸다(정리하지 않는다).
  * 저장하면 서버가 Word 수식으로 바뀌는지 보고, 안 되는 수식은 미리보기에 빨갛게 보여 준다.
  */
-export default function ProblemEditDialog({ problem, onSaved, onClose }: Props) {
+export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext = false, onSavedNext }: Props) {
   const [type, setType] = useState<ProblemType>(problem.type)
   const [body, setBody] = useState(problem.bodyMarkdown)
   const [choices, setChoices] = useState<string[]>(problem.choices.map((c) => c.contentMarkdown))
@@ -36,6 +43,8 @@ export default function ProblemEditDialog({ problem, onSaved, onClose }: Props) 
   const [saving, setSaving] = useState(false)
   const [math, setMath] = useState<MathTarget | null>(null)
   const [version, setVersion] = useState(problem.version)
+  const [savedBody, setSavedBody] = useState(problem.bodyMarkdown)
+  const [goNext, setGoNext] = useState(hasNext)
   const editor = useRef<EditorHandle>(null)
 
   const figures = useMemo(() => [...problem.figures, ...(problem.group?.figures ?? [])], [problem])
@@ -59,7 +68,32 @@ export default function ProblemEditDialog({ problem, onSaved, onClose }: Props) 
     setAnswerLater(false)
   }
 
-  const save = async () => {
+  /** 합쳐진 문제 나누기: 커서 자리에서 앞뒤로 나눈다. 글자는 바꾸지 않는다 */
+  const split = async () => {
+    setError(null)
+    if (body !== savedBody) {
+      setError('본문을 고쳤습니다. 먼저 저장한 뒤 나눠 주세요.')
+      return
+    }
+    if (editor.current?.mathAtCursor()) {
+      setError('수식 안에서는 나눌 수 없습니다. 커서를 수식 밖에 두어 주세요.')
+      return
+    }
+    const at = editor.current?.cursor() ?? 0
+    if (!window.confirm('커서 자리에서 두 문제로 나눌까요? 뒤 문제는 정답이 비어 있어 확인 필요로 표시됩니다.')) return
+    setSaving(true)
+    try {
+      await api.post(`/api/problems/${problem.id}/split`, { version, first: body.slice(0, at), second: body.slice(at) })
+      onClose()
+    } catch (e) {
+      setError((e as ApiError).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  /** @param markOk "저장하고 이상 없음": Word 수식 오류가 없을 때만 확인 필요를 지운다 */
+  const save = async (markOk = false) => {
     setSaving(true)
     setError(null)
     try {
@@ -74,12 +108,18 @@ export default function ProblemEditDialog({ problem, onSaved, onClose }: Props) 
         rubric,
       })
       setVersion(result.problem.version)
+      setSavedBody(result.problem.bodyMarkdown)
       setFailedMath(result.failedMath)
+      if (markOk && result.failedMath.length === 0) {
+        await api.post(`/api/problems/${problem.id}/ok`)
+      }
       onSaved(result)
       if (result.failedMath.length > 0) {
         setMessage('저장했습니다. 빨갛게 표시된 수식은 Word에서 수식으로 바뀌지 않습니다. 고쳐서 다시 저장해 주세요.')
       } else if (result.warning) {
         setMessage(`저장했습니다. ${result.warning}`)
+      } else if (goNext && hasNext && onSavedNext) {
+        onSavedNext()
       } else {
         onClose()
       }
@@ -127,6 +167,18 @@ export default function ProblemEditDialog({ problem, onSaved, onClose }: Props) 
 
             <div className="row">
               <strong className="grow">본문</strong>
+              <button onClick={() => editor.current?.insertAtCursor('□')} title="커서 자리에 네모 빈칸을 넣습니다">
+                □ 빈칸
+              </button>
+              <button onClick={() => editor.current?.insertAtCursor(`\n${nextSubMarker(body)}`)} title="다음 줄에 다음 소문항 번호를 넣습니다">
+                소문항
+              </button>
+              <button onClick={() => editor.current?.insertAtCursor(TABLE_TEMPLATE)} title="표 틀을 넣습니다">
+                표
+              </button>
+              <button disabled={saving} onClick={split} title="합쳐진 두 문제를 커서 자리에서 나눕니다">
+                여기서 나누기
+              </button>
               <button onClick={editBodyMath} title="커서가 수식 안에 있으면 그 수식을, 아니면 새 수식을 넣습니다">
                 수식 고치기·넣기
               </button>
@@ -227,12 +279,23 @@ export default function ProblemEditDialog({ problem, onSaved, onClose }: Props) 
               )}
             </div>
 
+            {problem.qualityReasons.length > 0 && <p className="warning-inline">확인 필요: {problem.qualityReasons.join(' · ')}</p>}
             {message && <div className="warning-inline">{message}</div>}
             {error && <div className="error">{error}</div>}
             <div className="row">
-              <button className="primary" disabled={saving} onClick={save}>
+              <button className={problem.qualityStatus === 'CHECK' ? '' : 'primary'} disabled={saving} onClick={() => save()}>
                 {saving ? '저장 중…' : '저장'}
               </button>
+              {problem.qualityStatus === 'CHECK' && (
+                <button className="primary" disabled={saving} onClick={() => save(true)} title="저장하고 확인 필요 표시를 지웁니다. 사유를 모두 확인했을 때 누르세요">
+                  저장하고 이상 없음
+                </button>
+              )}
+              {hasNext && (
+                <label>
+                  <input type="checkbox" checked={goNext} onChange={(e) => setGoNext(e.target.checked)} /> 저장한 뒤 다음 문제로
+                </label>
+              )}
               <button onClick={onClose}>취소</button>
             </div>
           </section>

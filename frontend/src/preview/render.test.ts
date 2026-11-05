@@ -8,6 +8,18 @@ function dom(html: string): HTMLElement {
 }
 
 describe('문제 미리보기', () => {
+  it('인쇄 너비가 있으면 단 너비에 대한 비율로 그리고 80%를 넘지 않는다', () => {
+    const at = (widthCm: number) =>
+      (dom(renderMarkdown('[그림:a]', { figure: () => ({ url: '/a.png', displayWidth: 30, widthCm }) })).querySelector('img') as HTMLImageElement).style.width
+    expect(parseFloat(at(4.1))).toBeCloseTo(50)
+    expect(at(20)).toBe('80%')
+  })
+
+  it('표 칸의 \\% 표시는 글자만 보인다', () => {
+    const d = dom(renderMarkdown('\\begin{tabular}{|l|l|}\n\\hline 식 세우기 & 40 \\% \\\\\n\\hline\n\\end{tabular}'))
+    expect(d.querySelectorAll('td')[1].textContent).toBe('40 %')
+  })
+
   it('빈 줄로 단락을 나누고 단락 안 줄바꿈은 띄어쓰기로 보인다', () => {
     const d = dom(renderMarkdown('첫 줄\n이어지는 줄\n\n다음 단락'))
     const ps = d.querySelectorAll('p')

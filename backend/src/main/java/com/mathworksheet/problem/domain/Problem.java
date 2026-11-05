@@ -225,6 +225,12 @@ public class Problem {
         figures.add(Figure.ofProblem(this, marker, filePath, figures.size() + 1, displayWidth));
     }
 
+    /** @param widthCm 인쇄 너비(cm). 없으면 null(단 너비 대비 %를 쓴다) */
+    public void addFigure(String marker, String filePath, int displayWidth, Double widthCm) {
+        addFigure(marker, filePath, displayWidth);
+        figures.getLast().printWidth(widthCm);
+    }
+
     /**
      * 그림(자식 행)만 바뀌어도 문제 version이 오르게 한다. 자식 행 변경은 부모 {@code @Version}을 올리지 않아
      * 담긴 문제지가 "수정됨"을 알 수 없기 때문이다(Worksheet.touch()와 같은 방식).
@@ -431,6 +437,24 @@ public class Problem {
         copy.setDifficulty(difficulty, difficultySource);
         copy.essay = essay;
         return copy;
+    }
+
+    /**
+     * 합쳐진 문제 나누기(설계서 7장, 11-03): 선생님이 정한 자리의 뒷부분으로 새 문제를 만든다. 책·단원·유형·난이도·원본 쪽은 물려받고
+     * 정답은 비운다. 보기·해설·채점 기준은 앞 문제에 남는다. 그림은 호출하는 쪽이 옮긴다.
+     */
+    public Problem splitOff(String secondBody) {
+        String number = originalNumber == null ? null : originalNumber + "-2";
+        Problem second = new Problem(type, secondBody, textbook, grade, page, number);
+        regions.forEach(r -> second.addRegion(r.getBookFileId(), r.getFilePage(), r.getPrintedPage(), r.getX(), r.getY(),
+                r.getWidth(), r.getHeight()));
+        second.sourceKind = sourceKind;
+        second.placeInBook(bookId, unitId, sectionId);
+        second.classify(standardUnitId, typeId);
+        second.setDifficulty(difficulty, difficultySource);
+        second.essay = essay;
+        second.flag("나눈 문제: 정답과 형식을 확인해 주세요");
+        return second;
     }
 
     // ---------- 책 등록에서 채우는 정보(설계서 5장 A) ----------

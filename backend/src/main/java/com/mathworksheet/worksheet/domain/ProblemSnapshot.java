@@ -47,8 +47,16 @@ public record ProblemSnapshot(
     public record ChoiceSnapshot(int number, String contentMarkdown, boolean imageType) {
     }
 
-    /** @param filePath 이미지 저장소 기준 상대 경로, @param displayWidth 단 너비 대비 % */
-    public record FigureSnapshot(String marker, String filePath, int displayWidth) {
+    /**
+     * @param filePath     이미지 저장소 기준 상대 경로
+     * @param displayWidth 단 너비 대비 %
+     * @param widthCm      인쇄 너비(cm). 있으면 먼저 쓴다. 예전 문제지의 스냅샷에는 없다(null)
+     */
+    public record FigureSnapshot(String marker, String filePath, int displayWidth, Double widthCm) {
+
+        public FigureSnapshot(String marker, String filePath, int displayWidth) {
+            this(marker, filePath, displayWidth, null);
+        }
     }
 
     public record GroupSnapshot(Long groupId, long version, String stemMarkdown, List<FigureSnapshot> figures) {

@@ -152,4 +152,74 @@ class ProblemLifecycleTest {
         mvc.perform(post("/api/problems/{id}/exclude", p.getId())).andExpect(status().isNoContent());
         mvc.perform(post("/api/problems/{id}/ok", p.getId())).andExpect(status().isBadRequest());
     }
+
+    String splitRequest(Problem p, String first, String second) throws Exception {
+        return json.writeValueAsString(java.util.Map.of("version", p.getVersion(), "first", first, "second", second));
+    }
+
+    @Test
+    void 나누면_글자는_그대로_두_문제가_되고_뒤_문제는_정답을_비운_채_확인_필요가_된다() throws Exception {
+        Problem p = problems.findAllById(ids).stream().filter(x -> x.getGroup() == null && x.getChoices().isEmpty()).findFirst().orElseThrow();
+        p.flag(com.mathworksheet.problem.quality.ProblemChecks.MERGED);
+        problems.flush();
+        String body = p.getBodyMarkdown();
+        int at = body.length() / 2;
+        // 수식 가운데가 되어도 저장 글자만 나뉜다: 이 테스트는 자리 나누기만 본다
+        long id = body(mvc.perform(post("/api/problems/{id}/split", p.getId()).contentType(MediaType.APPLICATION_JSON)
+                .content(splitRequest(p, body.substring(0, at), body.substring(at)))).andExpect(status().isCreated())).get("id").asLong();
+        problems.flush();
+
+        Problem after = problems.findById(p.getId()).orElseThrow();
+        Problem second = problems.findById(id).orElseThrow();
+        assertThat(after.getBodyMarkdown()).isEqualTo(body.substring(0, at).strip());
+        assertThat(second.getBodyMarkdown()).isEqualTo(body.substring(at).strip());
+        assertThat(after.qualityReasonList()).doesNotContain(com.mathworksheet.problem.quality.ProblemChecks.MERGED);
+        assertThat(second.getAnswer()).isNull();
+        assertThat(second.getQualityStatus()).isEqualTo(QualityStatus.CHECK);
+        assertThat(second.getPage()).isEqualTo(after.getPage());
+    }
+
+    @Test
+    void 뒷부분의_그림은_새_문제로_옮긴다() throws Exception {
+        Problem p = problems.findAllById(ids).stream().filter(x -> x.getGroup() == null && !x.getFigures().isEmpty()
+                && x.getBodyMarkdown().indexOf("[그림:") > 0).findFirst().orElseThrow();
+        String body = p.getBodyMarkdown();
+        int at = body.indexOf("[그림:");
+        long id = body(mvc.perform(post("/api/problems/{id}/split", p.getId()).contentType(MediaType.APPLICATION_JSON)
+                .content(splitRequest(p, body.substring(0, at), body.substring(at)))).andExpect(status().isCreated())).get("id").asLong();
+        problems.flush();
+
+        Problem second = problems.findById(id).orElseThrow();
+        assertThat(problems.findById(p.getId()).orElseThrow().getFigures()).isEmpty();
+        assertThat(second.getFigures()).isNotEmpty();
+        assertThat(second.getBodyMarkdown()).contains("[그림:" + second.getFigures().get(0).getMarker() + "]");
+    }
+
+    @Test
+    void 본문이_바뀌었거나_한쪽이_비면_나누지_않는다() throws Exception {
+        Problem p = byNumber("1203");
+        String body = p.getBodyMarkdown();
+        mvc.perform(post("/api/problems/{id}/split", p.getId()).contentType(MediaType.APPLICATION_JSON)
+                .content(splitRequest(p, "다른 글자", body))).andExpect(status().isBadRequest());
+        mvc.perform(post("/api/problems/{id}/split", p.getId()).contentType(MediaType.APPLICATION_JSON)
+                .content(splitRequest(p, "", body))).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 칩_숫자는_다른_조건을_유지하고_품질_상태별로_센다() throws Exception {
+        Problem p = byNumber("1203");
+        p.flag("확인 사유");
+        problems.flush();
+        String textbook = p.getTextbook();
+        JsonNode all = body(mvc.perform(get("/api/problems/facets").param("textbook", textbook)).andExpect(status().isOk()));
+        assertThat(all.get("check").asLong()).isGreaterThanOrEqualTo(1);
+        assertThat(all.get("total").asLong()).isGreaterThanOrEqualTo(all.get("check").asLong());
+        JsonNode onlyCheck = body(mvc.perform(get("/api/problems/facets").param("textbook", textbook).param("status", "CHECK")));
+        assertThat(onlyCheck.get("total").asLong()).isEqualTo(all.get("total").asLong());
+        long byType = 0;
+        for (JsonNode n : onlyCheck.get("types")) {
+            byType += n.asLong();
+        }
+        assertThat(byType).isEqualTo(all.get("check").asLong());
+    }
 }

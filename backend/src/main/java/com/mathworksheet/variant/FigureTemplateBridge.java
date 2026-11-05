@@ -20,10 +20,13 @@ public class FigureTemplateBridge {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     /** 2단 문제지 단 너비(cm) */
-    static final double COLUMN_CM = 8.2;
+    public static final double COLUMN_CM = 8.2;
 
-    /** @param displayWidth 문제지 단 너비 대비 %(30/50/80/100) */
-    public record Drawn(Path file, int displayWidth) {
+    /**
+     * @param displayWidth 문제지 단 너비 대비 %(30/50/80/100)
+     * @param widthCm      그린 크기(cm). 문제지에는 이 크기로 넣는다
+     */
+    public record Drawn(Path file, int displayWidth, double widthCm) {
     }
 
     private final FigureTemplates templates;
@@ -80,7 +83,7 @@ public class FigureTemplateBridge {
             throw new UncheckedIOException(e);
         }
         FigureTemplates.Rendered r = templates.render(name, params, outPng);
-        return new Drawn(r.file(), displayWidth(r.widthCm()));
+        return new Drawn(r.file(), displayWidth(r.widthCm()), r.widthCm());
     }
 
     /** 실제 그린 너비에 가까운 문제지 단 너비 비율(원본 그림과 같은 규칙: BookAnalyzer.width) */

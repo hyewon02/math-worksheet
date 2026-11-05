@@ -12,6 +12,8 @@ export interface EditorHandle {
   /** 커서가 있는 수식 \( … \)의 자리와 LaTeX. 수식 밖이면 null */
   mathAtCursor: () => { from: number; to: number; tex: string } | null
   replaceRange: (from: number, to: number, text: string) => void
+  /** 커서 자리(글자 수) */
+  cursor: () => number
 }
 
 /** 글 안에서 pos를 감싸는 \( … \) 수식(표시 포함 자리). 화면 편집용으로만 쓴다 */
@@ -86,6 +88,7 @@ const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownEditor(p
       v.focus()
     },
     focus: () => view.current?.focus(),
+    cursor: () => view.current?.state.selection.main.head ?? 0,
     mathAtCursor: () => {
       const v = view.current
       return v ? findMathAt(v.state.doc.toString(), v.state.selection.main.head) : null

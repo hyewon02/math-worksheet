@@ -84,6 +84,23 @@ public class ProblemController {
                 difficulty, variants), page, size);
     }
 
+    /** 문제 고르기 화면의 칩 숫자. 조건은 목록과 같다 */
+    @GetMapping("/problems/facets")
+    public com.mathworksheet.problem.service.ProblemDtos.Facets facets(@RequestParam(required = false) String textbook,
+                                                                       @RequestParam(required = false) String grade,
+                                                                       @RequestParam(required = false) ProblemType type,
+                                                                       @RequestParam(required = false) QualityStatus status,
+                                                                       @RequestParam(required = false) Boolean answerMissing,
+                                                                       @RequestParam(required = false) String q,
+                                                                       @RequestParam(required = false) Long bookId,
+                                                                       @RequestParam(required = false) Long unitId,
+                                                                       @RequestParam(required = false) Long typeId,
+                                                                       @RequestParam(required = false) String difficulty,
+                                                                       @RequestParam(required = false) Boolean variants) {
+        return service.facets(new SearchCondition(textbook, grade, type, status, answerMissing, q, bookId, unitId, typeId,
+                difficulty, variants));
+    }
+
     /** 여러 문제를 한 번에(시험지 미리보기). 예: /api/problems/batch?ids=3,5,8. 없는 id는 빠진다 */
     @GetMapping("/problems/batch")
     public List<ProblemView> batch(@RequestParam List<Long> ids) {
@@ -111,6 +128,14 @@ public class ProblemController {
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Long> variant(@PathVariable Long id) {
         return Map.of("id", lifecycle.variant(id));
+    }
+
+    /** 합쳐진 문제 나누기: 새 문제 id. 글자는 바꾸지 않고 선생님이 정한 자리에서 나눈다 */
+    @PostMapping("/problems/{id}/split")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Map<String, Long> split(@PathVariable Long id,
+                                   @Valid @RequestBody com.mathworksheet.problem.service.ProblemDtos.ProblemSplit request) {
+        return Map.of("id", lifecycle.split(id, request));
     }
 
     /** 제외: 시험지에 쓰지 않는다(휴지통 대신, 설계서 14장) */

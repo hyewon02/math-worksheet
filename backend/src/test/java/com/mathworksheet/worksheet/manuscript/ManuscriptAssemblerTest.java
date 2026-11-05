@@ -237,4 +237,29 @@ class ManuscriptAssemblerTest {
     private static ProblemSnapshot grouped(Long id, String body, GroupSnapshot g) {
         return new ProblemSnapshot(id, 0, ProblemType.SHORT, body, List.of(), "1", AnswerStatus.ENTERED, "", List.of(), g);
     }
+
+    @org.junit.jupiter.api.Nested
+    class 그림_인쇄_너비 {
+
+        private String widthOf(ProblemSnapshot.FigureSnapshot figure) {
+            ManuscriptAssembler.Layout layout = new ManuscriptAssembler.Layout(t -> java.math.BigDecimal.ONE, new java.math.BigDecimal("8.2"));
+            ProblemSnapshot base = new ProblemSnapshot(1L, 0, ProblemType.SHORT, "본문\n[그림:a]", List.of(), "4", AnswerStatus.ENTERED, "출처", List.of(figure), null);
+            return new ManuscriptAssembler().assemble(java.util.List.of(new ManuscriptAssembler.Item(base, com.mathworksheet.worksheet.domain.SpaceSize.NORMAL)), layout).markdown();
+        }
+
+        @org.junit.jupiter.api.Test
+        void 인쇄_너비가_있으면_그_크기로_넣는다() {
+            org.assertj.core.api.Assertions.assertThat(widthOf(new ProblemSnapshot.FigureSnapshot("a", "figures/a.png", 30, 3.82))).contains("{width=3.8cm}");
+        }
+
+        @org.junit.jupiter.api.Test
+        void 단_너비의_80퍼센트를_넘지_않는다() {
+            org.assertj.core.api.Assertions.assertThat(widthOf(new ProblemSnapshot.FigureSnapshot("a", "figures/a.png", 80, 7.72))).contains("{width=6.6cm}");
+        }
+
+        @org.junit.jupiter.api.Test
+        void 인쇄_너비가_없는_예전_그림은_단_너비_비율을_쓴다() {
+            org.assertj.core.api.Assertions.assertThat(widthOf(new ProblemSnapshot.FigureSnapshot("a", "figures/a.png", 50))).contains("{width=4.1cm}");
+        }
+    }
 }
