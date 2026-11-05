@@ -179,7 +179,9 @@ public class ManuscriptAssembler {
         }
         // 표시 보정이 있으면 그 글자로(저장 본문은 그대로, 설계서 8장). 역변환 비교는 이 원고와 Word를 비교한다
         String shown = p.displayMarkdown() != null ? p.displayMarkdown() : p.bodyMarkdown();
+        ctx.sideMarker = sideFigure(shown, p, ctx.layout.columnWidth());
         parts.add(text(bogiBox(shown), p.figures(), ctx));
+        ctx.sideMarker = null;
         if (imageChoices(p.choices())) {
             // 그림형 보기(설계서 9장): 보기 영역 전체가 그림 1장이고 ①~⑤ 번호·배치는 그림 속 원본 그대로다.
             // 번호 줄을 만들지 않고, 내용이 있는 보기(보통 1번의 [그림:…])만 그림으로 바꿔 넣는다.
@@ -231,7 +233,8 @@ public class ManuscriptAssembler {
             String path = "images/" + marker + extension(figure.filePath());
             ctx.figureFiles.put(path, figure.filePath());
             BigDecimal width = width(figure, ctx.layout.columnWidth());
-            m.appendReplacement(out, Matcher.quoteReplacement("![](" + path + "){width=" + cm(width) + "}"));
+            String side = marker.equals(ctx.sideMarker) ? " .side" : "";
+            m.appendReplacement(out, Matcher.quoteReplacement("![](" + path + "){width=" + cm(width) + side + "}"));
         }
         m.appendTail(out);
         return out.toString();
@@ -269,6 +272,22 @@ public class ManuscriptAssembler {
             return before + "\n\n::: bogi\n" + box + "\n:::" + (after.isBlank() ? "" : "\n\n" + after);
         }
         return markdown;
+    }
+
+    /** 오른쪽 그림으로 놓을 수 있는 그림 너비: 단 너비의 절반까지(글 칸이 너무 좁아지지 않게) */
+    private static final BigDecimal SIDE_FIGURE_RATIO = new BigDecimal("0.5");
+
+    /**
+     * 오른쪽에 놓을 그림 이름(설계서 8장). 본문에 "오른쪽"이 있고 그림이 하나이며 인쇄 너비가 단 너비의 절반 이하일 때만. 아니면 null.
+     * 인쇄 너비가 없는 예전 그림과 저장된 문제지는 모양을 바꾸지 않는다.
+     */
+    static String sideFigure(String body, ProblemSnapshot p, BigDecimal column) {
+        if (!body.contains("오른쪽") || p.figures() == null || p.figures().size() != 1 || imageChoices(p.choices())) {
+            return null;
+        }
+        FigureSnapshot figure = p.figures().getFirst();
+        boolean fits = figure.widthCm() != null && BigDecimal.valueOf(figure.widthCm()).compareTo(column.multiply(SIDE_FIGURE_RATIO)) <= 0;
+        return fits && body.contains("[그림:" + figure.marker() + "]") ? figure.marker() : null;
     }
 
     /** 그림이 차지할 수 있는 단 너비 비율(설계서 9장) */
@@ -336,6 +355,8 @@ public class ManuscriptAssembler {
         final Layout layout;
         final Map<String, String> figureFiles = new LinkedHashMap<>();
         final Set<String> unknownMarkers = new LinkedHashSet<>();
+        /** 지금 조립하는 본문에서 오른쪽에 놓을 그림 이름 */
+        String sideMarker;
 
         Context(Layout layout) {
             this.layout = layout;

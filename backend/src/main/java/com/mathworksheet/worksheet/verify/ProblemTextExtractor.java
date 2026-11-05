@@ -210,6 +210,11 @@ public final class ProblemTextExtractor {
                 if ("AnswerTable".equals(tableStyle)) {
                     return;
                 }
+                if ("SideFigure".equals(tableStyle)) {
+                    // 오른쪽 그림 배치용 표: 칸 안이 문제 본문이다. 번호도 칸 안에 있으므로 본문처럼 차례로 읽는다
+                    sideCells(block.path("c"));
+                    return;
+                }
             }
             if (style != null && GENERATED_PARAGRAPH_STYLES.contains(style)) {
                 return;
@@ -279,6 +284,16 @@ public final class ProblemTextExtractor {
                 current.block(block);
             }
             // 첫 문제 앞(정답지의 빠른 정답표 등)은 비교 대상이 아니다
+        }
+
+        private void sideCells(JsonNode node) {
+            if (node.isObject() && BLOCK_TYPES.contains(type(node))) {
+                block(node, null);
+            } else if (node.isContainerNode()) {
+                for (Iterator<JsonNode> it = node.elements(); it.hasNext(); ) {
+                    sideCells(it.next());
+                }
+            }
         }
 
         void startProblem(String number) {

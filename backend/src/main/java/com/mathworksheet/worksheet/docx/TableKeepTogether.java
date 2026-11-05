@@ -34,6 +34,8 @@ import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTPPr;
 public class TableKeepTogether {
 
     public static final String ANSWER_TABLE_STYLE = "AnswerTable";
+    /** 오른쪽 그림 배치용 표. 형식 파일에 없어도 되는 이름이다(테두리는 여기서 없앤다) */
+    public static final String SIDE_FIGURE_STYLE = "SideFigure";
     /** 행끼리만 묶는 표(마지막 행은 뒤 단락과 묶지 않음) */
     public static final java.util.Set<String> ROWS_ONLY_STYLES = java.util.Set.of("Rubric", "DifficultyTable");
 
@@ -67,6 +69,18 @@ public class TableKeepTogether {
         int added = 0;
         for (IBodyElement element : elements) {
             if (element instanceof XWPFTable table && !ANSWER_TABLE_STYLE.equals(table.getStyleID())) {
+                if (SIDE_FIGURE_STYLE.equals(table.getStyleID())) {
+                    // 오른쪽 그림 배치용 표: 테두리·칸 여백 없이 글과 그림만 나란히. 형식 파일의 기본 표 스타일에 테두리가 있어 "없음"을 직접 적는다
+                    XWPFTable.XWPFBorderType none = XWPFTable.XWPFBorderType.NONE;
+                    table.setTopBorder(none, 0, 0, "auto");
+                    table.setBottomBorder(none, 0, 0, "auto");
+                    table.setLeftBorder(none, 0, 0, "auto");
+                    table.setRightBorder(none, 0, 0, "auto");
+                    table.setInsideHBorder(none, 0, 0, "auto");
+                    table.setInsideVBorder(none, 0, 0, "auto");
+                    table.setCellMargins(0, 0, 0, 0);
+                    added++;
+                }
                 boolean rowsOnly = table.getStyleID() != null && ROWS_ONLY_STYLES.contains(table.getStyleID());
                 List<XWPFTableRow> rows = table.getRows();
                 for (XWPFTableRow row : rowsOnly ? rows.subList(0, Math.max(0, rows.size() - 1)) : rows) {

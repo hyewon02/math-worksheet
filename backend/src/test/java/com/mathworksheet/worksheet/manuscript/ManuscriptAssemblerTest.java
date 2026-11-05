@@ -239,6 +239,41 @@ class ManuscriptAssemblerTest {
     }
 
     @org.junit.jupiter.api.Nested
+    class 오른쪽_그림 {
+
+        private String manuscript(String body, FigureSnapshot... figures) {
+            ProblemSnapshot p = new ProblemSnapshot(1L, 0, ProblemType.SHORT, body, List.of(), "4", AnswerStatus.ENTERED, "출처", List.of(figures), null);
+            return assembler.assemble(List.of(item(p, SpaceSize.NORMAL)), new ManuscriptAssembler.Layout(t -> java.math.BigDecimal.ONE, new java.math.BigDecimal("8.2"))).markdown();
+        }
+
+        @Test
+        void 본문에_오른쪽이_있고_그림이_단_절반_이하면_오른쪽_표시를_붙인다() {
+            assertThat(manuscript("오른쪽 그림에서\n[그림:a]", new FigureSnapshot("a", "figures/a.png", 30, 3.2))).contains("{width=3.2cm .side}");
+        }
+
+        @Test
+        void 오른쪽이라는_말이_없으면_붙이지_않는다() {
+            assertThat(manuscript("다음 그림에서\n[그림:a]", new FigureSnapshot("a", "figures/a.png", 30, 3.2))).doesNotContain(".side");
+        }
+
+        @Test
+        void 그림이_단_절반보다_크면_붙이지_않는다() {
+            assertThat(manuscript("오른쪽 그림에서\n[그림:a]", new FigureSnapshot("a", "figures/a.png", 50, 4.5))).doesNotContain(".side");
+        }
+
+        @Test
+        void 그림이_둘이면_붙이지_않는다() {
+            assertThat(manuscript("오른쪽 그림에서\n[그림:a]\n[그림:b]", new FigureSnapshot("a", "figures/a.png", 30, 3.2), new FigureSnapshot("b", "figures/b.png", 30, 3.2)))
+                    .doesNotContain(".side");
+        }
+
+        @Test
+        void 인쇄_너비가_없는_예전_그림은_저장된_문제지_모양을_지키려고_붙이지_않는다() {
+            assertThat(manuscript("오른쪽 그림에서\n[그림:a]", new FigureSnapshot("a", "figures/a.png", 30))).doesNotContain(".side");
+        }
+    }
+
+    @org.junit.jupiter.api.Nested
     class 그림_인쇄_너비 {
 
         private String widthOf(ProblemSnapshot.FigureSnapshot figure) {

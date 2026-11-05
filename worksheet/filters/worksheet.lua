@@ -589,6 +589,40 @@ local function is_type_label(b)
   return b.t == 'Div' and b.classes:includes('typelabel')
 end
 
+-- 오른쪽 그림(설계서 8장): 원고의 그림에 .side 표시가 있으면 글 왼쪽·그림 오른쪽. 테두리 없는 2칸 표(SideFigure)로 만든다.
+-- 왼쪽 칸에는 번호와 이어진 본문 단락을 옮기고, 보기·보기 상자는 표 아래 단 전체 너비에 둔다. 글자는 그대로다.
+local SIDE_GAP_CM = 0.3
+
+function has_side_image(inlines)
+  for _, el in ipairs(inlines) do
+    if el.t == 'Image' and el.classes:includes('side') then return true end
+  end
+  return false
+end
+
+local function side_width_cm(inlines)
+  for _, el in ipairs(inlines) do
+    if el.t == 'Image' then return parse_cm(el.attributes['width']) end
+  end
+end
+
+function wrap_side_figure(out, figure)
+  local function is_body(b) return b.t == 'Div' and b.attributes['custom-style'] == 'Problem' end
+  local first = nil
+  for i, b in ipairs(out) do
+    if is_body(b) then first = i; break end
+  end
+  if not first then return end
+  local text = pandoc.List()
+  while first <= #out and is_body(out[first]) do text:insert(out:remove(first)) end
+  local column_cm = COLUMN_TWIP / TWIP_PER_CM
+  local right = math.min(0.6, ((side_width_cm(figure) or column_cm / 2) + SIDE_GAP_CM) / column_cm)
+  local tbl = pandoc.utils.from_simple_table(pandoc.SimpleTable({}, { pandoc.AlignLeft, pandoc.AlignCenter },
+    { 1 - right, right }, {}, { { text, { styled_div('Figure', { pandoc.Para(figure) }) } } }))
+  tbl.attr = pandoc.Attr('', {}, { { 'custom-style', 'SideFigure' } })
+  out:insert(first, tbl)
+end
+
 -- problem 구역 → 블록 목록. label_done이면 유형 이름을 이미 앞(묶음 공통 지문 위)에 놓았다
 local function make_problem(div, keep_after, label_done)
   local num = div.attributes['num'] or '?'
@@ -614,6 +648,7 @@ local function make_problem(div, keep_after, label_done)
 
   local out = pandoc.List()
   local numbered = false
+  local side_figure = nil   -- 오른쪽에 놓을 그림(원고의 .side 표시)
   if not label_done then
     for _, b in ipairs(div.content) do
       if is_type_label(b) then out:extend(make_type_label(b)) end
@@ -656,10 +691,17 @@ local function make_problem(div, keep_after, label_done)
       -- 해설·채점 기준은 정답 줄 뒤에(정답지만). 학생용에서는 지운다.
     elseif is_image_para(b) then
       if not numbered then problem_para({}, false) end
-      out:insert(styled_div('Figure', { pandoc.Para(b.content) }))
+      if has_side_image(b.content) then
+        side_figure = b.content
+      else
+        out:insert(styled_div('Figure', { pandoc.Para(b.content) }))
+      end
     elseif b.t == 'Para' or b.t == 'Plain' then
       for _, part in ipairs(body_parts(b.content)) do
-        if part.figure then
+        if part.figure and has_side_image(part.inlines) then
+          if not numbered then problem_para({}, false) end
+          side_figure = part.inlines
+        elseif part.figure then
           if not numbered then problem_para({}, false) end
           out:insert(styled_div('Figure', { pandoc.Para(part.inlines) }))
         else
@@ -674,6 +716,7 @@ local function make_problem(div, keep_after, label_done)
     end
   end
   if not numbered then problem_para({}, false) end
+  if side_figure then wrap_side_figure(out, side_figure) end
 
   if ANSWERS then
     local line
