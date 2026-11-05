@@ -5,6 +5,8 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.mathworksheet.pdf.split.ExtractedProblem;
 import com.mathworksheet.pdf.split.SectionRules;
@@ -79,6 +81,16 @@ public final class AnswerMatcher {
                     .filter(e -> seriesKey(e).equals(seriesKey(best))).toList();
             AnswerEntry quick = same.stream().filter(AnswerEntry::quick).findFirst().orElse(null);
             AnswerEntry explanation = same.stream().filter(e -> !e.quick()).findFirst().orElse(null);
+            // 빠른 정답 목록 뒤에 서술형 풀이만 다시 나오는 책: 같은 머리의 다른 묶음에서 짝을 찾는다. 답이 맞물릴 때만(O, X 묶음이 끼지 않게)
+            List<AnswerEntry> sameHead = covering.stream()
+                    .filter(e -> e.head().equals(best.head()) && e.pageFrom() == best.pageFrom() && e.series() != best.series()).toList();
+            if (explanation == null && quick != null) {
+                String shortAnswer = quick.text();
+                explanation = sameHead.stream().filter(e -> !e.quick() && agrees(shortAnswer, e.text())).findFirst().orElse(explanation);
+            } else if (quick == null && explanation != null) {
+                String full = explanation.text();
+                quick = sameHead.stream().filter(e -> e.quick() && agrees(e.text(), full)).findFirst().orElse(quick);
+            }
             if (candidates.stream().anyMatch(e -> !e.head().equals(best.head()) && score(e, p, labeled) == score(best, p, labeled)
                     && e.pageFrom() == best.pageFrom())) {
                 issues.add("정답 후보가 여러 구역에 있음");
@@ -87,6 +99,12 @@ public final class AnswerMatcher {
             FinalAnswer.Result fromExplanation = explanation == null ? null : FinalAnswer.extract(explanation.text());
             FinalAnswer.Result result = fromQuick != null && fromQuick.answer() != null ? fromQuick
                     : fromExplanation != null ? fromExplanation : new FinalAnswer.Result(null, FinalAnswer.Method.NONE);
+            // 소문항이 여럿인데 풀이 끝의 값 하나만 뽑았으면 답이 아니다(실물: 소문항 3개 문제의 "120°"). AI 원문 인용으로 넘긴다
+            if (result.answer() != null && p.markers().kind() == ExtractedProblem.MarkerKind.SUBQUESTIONS && p.markers().count() >= 2
+                    && result.method() != FinalAnswer.Method.SHORT
+                    && FinalAnswer.subAnswers(result.answer()) <= 1) {
+                result = new FinalAnswer.Result(null, FinalAnswer.Method.NONE);
+            }
             if (fromQuick != null && fromQuick.answer() != null && fromExplanation != null && fromExplanation.answer() != null
                     && fromExplanation.method() != FinalAnswer.Method.SHORT
                     && !squash(fromQuick.answer()).contains(squash(fromExplanation.answer()))
@@ -106,6 +124,29 @@ public final class AnswerMatcher {
         }
         return out;
     }
+
+    /** 짧은 답이 풀이에 들어 있는가: 숫자가 있으면 숫자가 모두, 없으면 글자가 그대로 */
+    static boolean agrees(String shortAnswer, String explanation) {
+        if (shortAnswer == null || shortAnswer.isBlank() || explanation == null) {
+            return false;
+        }
+        java.util.Set<String> numbers = new java.util.HashSet<>();
+        Matcher all = NUMBER.matcher(explanation);
+        while (all.find()) {
+            numbers.add(all.group());
+        }
+        Matcher m = NUMBER.matcher(shortAnswer);
+        boolean any = false;
+        while (m.find()) {
+            any = true;
+            if (!numbers.contains(m.group())) {
+                return false;
+            }
+        }
+        return any || squash(explanation).contains(squash(shortAnswer));
+    }
+
+    private static final Pattern NUMBER = Pattern.compile("\\d+");
 
     private static String seriesKey(AnswerEntry e) {
         return e.head() + "@" + e.pageFrom() + "#" + e.series();

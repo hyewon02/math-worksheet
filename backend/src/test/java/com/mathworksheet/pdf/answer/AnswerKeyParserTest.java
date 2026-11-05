@@ -183,4 +183,66 @@ class AnswerKeyParserTest {
         assertThat(m.get(0).issues()).containsExactly("정답을 못 찾음");
         assertThat(m.get(1).issues()).containsExactly("인쇄 쪽 번호를 몰라 정답을 찾을 수 없음");
     }
+
+    static ExtractedProblem problem(int number, int printedPage, MarkerKind kind, int subs) {
+        return new ExtractedProblem("단원", "단원 마무리", number, String.format("%02d", number), 1, printedPage, "본문",
+                new Markers(kind, subs, false), null, false, null, List.of(), List.of(1), 1.0, List.of());
+    }
+
+    /** 빠른 정답 목록 뒤에 서술형 풀이와 채점 기준 표, 그 옆 채점 단계 표시가 나오는 정답지 */
+    static List<AnswerEntry> quickThenExplanations() {
+        Page p = new Page();
+        p.add("text", "", "단원 마무리 P. 100", 28);
+        for (int n = 1; n <= 8; n++) {
+            p.add("text", "continues_line_newline", String.format("%02d", n) + " " + (n * 10) + "개", 28);
+        }
+        p.text("03 따라서 최소한 \\(20+10=30\\) (개)가 필요하다.");
+        p.add("equation_number", "", "3", 28);
+        p.add("table", "", "\\begin{tabular}{|l|l|} 채점 기준 & 배점 비율 \\\\ 삼번 기준 & 100 \\% \\end{tabular}", 28);
+        p.text("06 따라서 합은 \\(60\\) 개이다.");
+        p.add("equation_number", "", "3", 28);
+        p.add("equation_number", "", "4", 28);
+        p.add("table", "", "\\begin{tabular}{|l|l|} 채점 기준 & 배점 비율 \\\\ 육번 기준 & 100 \\% \\end{tabular}", 28);
+        return AnswerKeyParser.parse(List.of(p.input(1)));
+    }
+
+    @Test
+    void 풀이_옆_채점_단계_표시는_번호로_읽지_않고_채점_기준은_그_문제에_붙는다() {
+        List<AnswerEntry> entries = quickThenExplanations();
+        assertThat(entries).noneMatch(e -> e.text().isBlank());
+        AnswerEntry six = entries.stream().filter(e -> e.number() == 6 && !e.quick()).findFirst().orElseThrow();
+        assertThat(six.rubric()).contains("육번 기준");
+    }
+
+    @Test
+    void 채점_단계_표시와_같은_번호의_빠른_정답을_잃지_않는다() {
+        List<AnswerMatcher.Match> m = AnswerMatcher.match(List.of(problem(4, 100, MarkerKind.NONE, 0), problem(8, 100, MarkerKind.NONE, 0)), quickThenExplanations());
+        assertThat(m.getFirst().finalAnswer().answer()).isEqualTo("40개");
+    }
+
+    @Test
+    void 빠른_정답_문제에_뒤_묶음의_풀이와_채점_기준을_함께_붙인다() {
+        AnswerMatcher.Match m = AnswerMatcher.match(List.of(problem(3, 100, MarkerKind.NONE, 0), problem(8, 100, MarkerKind.NONE, 0)), quickThenExplanations()).getFirst();
+        assertThat(m.finalAnswer().answer()).isEqualTo("30개");
+        assertThat(m.explanation().rubric()).contains("삼번 기준");
+    }
+
+    @Test
+    void 답이_맞물리지_않는_다른_묶음의_풀이는_붙이지_않는다() {
+        assertThat(AnswerMatcher.agrees("30개", "최소한 20+10=30 (개)")).isTrue();
+        assertThat(AnswerMatcher.agrees("31개", "최소한 20+10=30 (개)")).isFalse();
+        assertThat(AnswerMatcher.agrees("정십각형", "따라서 정십각형이다")).isTrue();
+        assertThat(AnswerMatcher.agrees("정구각형", "따라서 정십각형이다")).isFalse();
+    }
+
+    @Test
+    void 소문항이_여럿인데_풀이_끝의_값_하나면_답으로_쓰지_않는다() {
+        Page p = new Page();
+        p.add("text", "", "단원 P. 100", 28);
+        p.text("1 (1) 평행하므로 각은 같다.");
+        p.add("math", "", "\\[\\angle a=180^{\\circ}-60^{\\circ}=120^{\\circ}\\]", 28);
+        List<AnswerEntry> entries = AnswerKeyParser.parse(List.of(p.input(1)));
+        assertThat(AnswerMatcher.match(List.of(problem(1, 100, MarkerKind.SUBQUESTIONS, 3)), entries).getFirst().finalAnswer().answer()).isNull();
+        assertThat(AnswerMatcher.match(List.of(problem(1, 100, MarkerKind.NONE, 0)), entries).getFirst().finalAnswer().answer()).isNotNull();
+    }
 }

@@ -182,7 +182,7 @@ public class BookAiStep {
 
     /** AI 호출에 필요한 것을 미리 담는다(작업 스레드는 DB를 만지지 않는다) */
     record Prepared(AiTasks.ProblemInput input, StandardUnits.Unit unit, List<AiTasks.Typed> typed, boolean solvable,
-                    boolean choice) {
+                    boolean choice, boolean summarize) {
     }
 
     /** AI 결과. 실패하면 error */
@@ -215,7 +215,14 @@ public class BookAiStep {
         }
         // 그림이 있는 문제는 글만으로 풀 수 없어 독립 풀이를 하지 않는다
         boolean solvable = !a.hasFigure() && !p.getBodyMarkdown().contains("그림");
-        return new Prepared(input, unit, typed, solvable, p.getType() == ProblemType.CHOICE);
+        return new Prepared(input, unit, typed, solvable, p.getType() == ProblemType.CHOICE, needsSummary(m, p.isEssay()));
+    }
+
+    /**
+     * 정답지에 풀이가 없이 짧은 답만 있으면 요약할 것이 없다(답만 되풀이하는 "요약"이 된다, 비교 1차에서 발견). 서술형은 채점 기준을 함께 받으므로 부른다.
+     */
+    static boolean needsSummary(AnswerMatcher.Match m, boolean essay) {
+        return essay || m.explanation() != null && m.explanation().text() != null && !m.explanation().text().isBlank();
     }
 
     /** 작업 스레드: AI만 부른다. 비용 상한은 그대로 던져 전체를 멈춘다 */
@@ -230,7 +237,7 @@ public class BookAiStep {
             if (w.unit() != null) {
                 c = ai.classify(input, w.unit(), w.typed(), AiTasks.HAIKU);
             }
-            if (hasExplanation) {
+            if (hasExplanation && w.summarize()) {
                 s = ai.summarize(input);
                 if (s.metaTalk()) {
                     s = ai.summarize(input, 2);

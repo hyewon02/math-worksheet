@@ -54,6 +54,18 @@ public final class FinalAnswer {
         return r;
     }
 
+    private static final Pattern SUB_NUMBER = Pattern.compile("[(（](\\d+)[)）]|([⑴-⒇])");
+
+    /** 정답 속 서로 다른 하위 문항 번호 수("(1) 110° (2) 75°" → 2, "120°" → 0) */
+    public static int subAnswers(String answer) {
+        java.util.Set<String> numbers = new java.util.HashSet<>();
+        Matcher m = SUB_NUMBER.matcher(answer);
+        while (m.find()) {
+            numbers.add(m.group(1) != null ? m.group(1) : String.valueOf(m.group(2).charAt(0) - '⑴' + 1));
+        }
+        return numbers.size();
+    }
+
     /** \( \) 짝, 괄호 짝 */
     static boolean balanced(String s) {
         int math = 0;

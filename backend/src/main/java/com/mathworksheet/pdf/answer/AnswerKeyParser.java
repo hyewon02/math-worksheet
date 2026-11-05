@@ -79,6 +79,10 @@ public final class AnswerKeyParser {
             for (int i = 0; i < page.lines().size(); i++) {
                 Line line = page.lines().get(i);
                 String t = line.text().strip();
+                // 풀이 옆 채점 단계 표시("3", "\\(\\cdots 1\\)", "…")는 문제 번호도 답 글자도 아니다
+                if (line.is("equation_number")) {
+                    continue;
+                }
                 if (line.is("page_info") || page.ancestor(line, "page_info", byId) != null || t.isEmpty()
                         || line.is("simple_cell") || line.is("complex_cell") || page.ancestor(line, "table", byId) != null
                         && !line.is("table")) {
