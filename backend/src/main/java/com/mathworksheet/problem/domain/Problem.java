@@ -157,6 +157,15 @@ public class Problem {
     @Column(name = "explanation_summary")
     private String explanationSummary;
 
+    /** 정답지에서 짝지은 풀이 원문(읽기 전용, V11). 뽑힐 때 해설 요약의 입력이고 AI가 실패하면 앞부분을 해설로 쓴다 */
+    @Lob
+    @Column(name = "explanation_source")
+    private String explanationSource;
+
+    /** AI 본문 대조를 끝낸 때(V11). 있으면 다시 뽑혀도 부르지 않는다 */
+    @Column(name = "body_checked_at")
+    private LocalDateTime bodyCheckedAt;
+
     /** 서술형 채점 기준(정답지 원문, 없으면 AI가 쓴 것) */
     @Lob
     private String rubric;
@@ -711,5 +720,36 @@ public class Problem {
 
     public String getAiLog() {
         return aiLog;
+    }
+
+    public String getExplanationSource() {
+        return explanationSource;
+    }
+
+    /** 등록 때 한 번만 쓴다(정답지 원문) */
+    public void setExplanationSource(String explanationSource) {
+        this.explanationSource = explanationSource == null || explanationSource.isBlank() ? null : explanationSource;
+    }
+
+    public LocalDateTime getBodyCheckedAt() {
+        return bodyCheckedAt;
+    }
+
+    public void markBodyChecked(LocalDateTime at) {
+        this.bodyCheckedAt = at;
+    }
+
+    /** 이 AI 작업 기록이 있는지(예: "SOLVE"). 기록 한 줄은 "시각 용도 내용" */
+    public boolean hasAiLog(String purpose) {
+        if (aiLog == null) {
+            return false;
+        }
+        for (String line : aiLog.split("\n")) {
+            String[] parts = line.split(" ", 3);
+            if (parts.length >= 2 && parts[1].equals(purpose)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

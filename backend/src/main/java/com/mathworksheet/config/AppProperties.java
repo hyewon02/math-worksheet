@@ -19,7 +19,7 @@ public record AppProperties(Path dataDir, Mathpix mathpix, Pandoc pandoc, String
             pdf = new Pdf(null, null, 0);
         }
         if (llm == null) {
-            llm = new Llm(null, 0, 0, 0, 0, 0);
+            llm = new Llm(null, 0, 0, 0, 0, 0, null);
         }
     }
 
@@ -64,9 +64,10 @@ public record AppProperties(Path dataDir, Mathpix mathpix, Pandoc pandoc, String
      * @param maxDollarsPerProblem 문제당 비용 상한(샘플 실측 약 $0.0025, 넉넉히 기본 $0.01)
      * @param concurrency          문제 AI 처리를 동시에 몇 개씩 부를지(기본 4)
      * @param maxDollarsPerVariantRun 시험지 하나의 변형 생성 비용 상한(기본 $1)
+     * @param bodyCheckModel       AI 본문 대조 모델(비우면 기본값. 11-07 시험에서 모델 비교용)
      */
     public record Llm(String apiKey, double maxDollarsPerBook, int maxCallsPerBook, double maxDollarsPerProblem,
-                      int concurrency, double maxDollarsPerVariantRun) {
+                      int concurrency, double maxDollarsPerVariantRun, String bodyCheckModel) {
 
         public Llm {
             maxDollarsPerBook = maxDollarsPerBook <= 0 ? 2.0 : maxDollarsPerBook;

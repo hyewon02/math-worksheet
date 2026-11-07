@@ -25,8 +25,16 @@ public class SnapshotFactory {
         return new ProblemSnapshot(p.getId(), p.getVersion(), p.getType(), p.getBodyMarkdown(),
                 p.getChoices().stream().map(c -> new ChoiceSnapshot(c.getNumber(), c.getContentMarkdown(), c.isImageType())).toList(),
                 p.getAnswer(), p.getAnswerStatus(), p.source(), figures(p.getFigures()), group,
-                p.getDifficulty(), p.getExplanationSummary(), p.getRubric(),
+                p.getDifficulty(), explanation(p), p.getRubric(),
                 p.getOriginProblemId() != null || p.getSourceKind() != SourceKind.ORIGINAL, p.displayMarkdown());
+    }
+
+    /**
+     * 답지 해설: AI 요약, 요약이 없으면(키 없음·크레딧 없음·실패, 설계서 5장 B) 정답지 풀이 앞부분 원문
+     */
+    public static String explanation(Problem p) {
+        return p.getExplanationSummary() != null ? p.getExplanationSummary()
+                : com.mathworksheet.pickai.AiResults.sourceExcerpt(p.getExplanationSource());
     }
 
     /** 스냅샷을 뜬 뒤 문제나 공통 지문이 수정되었는지 */

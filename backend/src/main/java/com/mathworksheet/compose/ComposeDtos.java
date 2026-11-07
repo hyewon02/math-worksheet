@@ -56,6 +56,10 @@ public final class ComposeDtos {
     public record VariantRequest(List<com.mathworksheet.variant.VariantJobs.Item> items, List<Long> exclude) {
     }
 
+    /** @param problemIds 미리보기에 있는 문제(할 일이 남은 원본만 처리) */
+    public record AiCheckRequest(List<Long> problemIds) {
+    }
+
     /** @param inSheet 지금 시험지에 있는 문제 */
     public record SwapRequest(@NotNull SelectRequest scope, @NotNull Long problemId, List<Long> inSheet) {
     }

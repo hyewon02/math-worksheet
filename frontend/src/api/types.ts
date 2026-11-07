@@ -206,6 +206,18 @@ export interface Representative {
 }
 
 /** 변형 만들기 작업 진행 상황 */
+/** 뽑힌 문제 AI 확인(해설 요약·독립 풀이·본문 대조). NO_KEY: 키가 없어 하지 않음 */
+export interface AiCheckJob {
+  id: string
+  state: 'RUNNING' | 'DONE' | 'NO_KEY'
+  total: number
+  done: number
+  dollars: number
+  stoppedBy: string | null
+  problemIds: number[]
+  flagged: number[]
+}
+
 export interface VariantJob {
   id: string
   state: 'RUNNING' | 'DONE'

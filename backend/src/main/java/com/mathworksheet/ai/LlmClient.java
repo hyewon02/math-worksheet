@@ -16,7 +16,8 @@ public interface LlmClient {
         SUMMARY("해설 요약·채점 기준"),
         ANSWER_QUOTE("정답 찾기 보조(원문 인용)"),
         VARIANT("변형 문제 생성"),
-        SOLVE("독립 풀이");
+        SOLVE("독립 풀이"),
+        BODY_CHECK("본문 대조(확인 필요 표시만)");
 
         public final String label;
 

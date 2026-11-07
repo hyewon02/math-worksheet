@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, ApiError } from '../../api/client'
-import type { GenerationResult, ProblemView, SpaceSize, Swapped, TemplateView, WorksheetView } from '../../api/types'
+import type { AiCheckJob, GenerationResult, ProblemView, SpaceSize, Swapped, TemplateView, WorksheetView } from '../../api/types'
 import ProblemEditDialog from '../../components/edit/ProblemEditDialog'
 import { renderMarkdown } from '../../preview/render'
 import { findTables, MAX_TABLE_COLUMNS } from '../../preview/tables'
@@ -22,6 +22,7 @@ import {
 } from './draft'
 import PreviewCard from './PreviewCard'
 import SelectPanel from './SelectPanel'
+import { aiCheckLine, runAiCheck } from './aiChecks'
 import { failureLines, runVariantJob } from './variants'
 import { useDraft } from './useDraft'
 
@@ -73,6 +74,30 @@ export default function ComposePage() {
   }, [missing.join(',')])
 
   const remember = (p: ProblemView) => setViews((v) => ({ ...v, [p.id]: p }))
+
+  // 뽑힌 문제 AI 확인(설계서 5장 B): 미리보기에 새로 들어온 문제를 서버에 보낸다. 이미 한 문제는 서버가 건너뛴다
+  const [aiJob, setAiJob] = useState<AiCheckJob | null>(null)
+  const [aiFinished, setAiFinished] = useState<AiCheckJob | null>(null)
+  const aiRequested = useRef(new Set<number>())
+  useEffect(() => {
+    const fresh = ids.filter((id) => !aiRequested.current.has(id))
+    if (fresh.length === 0) return
+    fresh.forEach((id) => aiRequested.current.add(id))
+    runAiCheck(fresh.slice(0, 200), setAiJob)
+      .then(async (job) => {
+        if (job.problemIds.length > 0) {
+          const list = await api.get<ProblemView[]>(`/api/problems/batch?ids=${job.problemIds.join(',')}`)
+          setViews((v) => ({ ...v, ...Object.fromEntries(list.map((p) => [p.id, p])) }))
+          setAiFinished(job)
+        }
+      })
+      .catch((e) => {
+        fresh.forEach((id) => aiRequested.current.delete(id))
+        setError(`AI 확인을 하지 못했습니다: ${(e as ApiError).message}`)
+      })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ids.join(',')])
+  const aiRunning = aiJob?.state === 'RUNNING'
   const viewOf = (problemId: number | null) => (problemId == null ? undefined : views[problemId])
 
   // /compose?worksheet=번호: 저장된 문제지를 열어 고친다
@@ -155,6 +180,20 @@ export default function ComposePage() {
       fail(e)
     }
   }
+
+  // 이미 저장한 문제지면 AI 결과(해설 요약·확인 필요)가 들어가게 그 문항의 내용을 최신으로 바꾼다
+  useEffect(() => {
+    if (!aiFinished || !draft.worksheetId || draft.version == null) return
+    const touched = new Set(aiFinished.problemIds)
+    const itemIds = draft.items.filter((i) => i.itemId != null && i.problemId != null && touched.has(i.problemId)).map((i) => i.itemId as number)
+    setAiFinished(null)
+    if (itemIds.length === 0) return
+    api
+      .post<WorksheetView>(`/api/worksheets/${draft.worksheetId}/refresh`, { version: draft.version, itemIds })
+      .then((w) => setDraft(fromWorksheet(w)))
+      .catch(fail)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aiFinished])
 
   /** 다른 문제로 바꾸기: 고른 조건(범위)에서 같은 단원·유형·난이도·형식부터 */
   const swap = async (index: number) => {
@@ -289,6 +328,11 @@ export default function ComposePage() {
           ))}
         </div>
       )}
+      {aiJob && aiCheckLine(aiJob) && (
+        <div className={aiJob.state === 'NO_KEY' || aiJob.stoppedBy ? 'warning' : 'notice'} role="status">
+          {aiRunning && <progress max={aiJob.total} value={aiJob.done} />} {aiCheckLine(aiJob)}
+        </div>
+      )}
       {checkCount > 0 && (
         <p className="warning-inline">
           확인 필요 {checkCount}문제(노란 테두리): 내용을 보고 고치거나 ‘이상 없음’을 눌러 주세요. 그대로 두어도 만들 수 있습니다.
@@ -415,8 +459,8 @@ export default function ComposePage() {
         <button onClick={save} disabled={busy || !ready}>
           저장
         </button>
-        <button className="primary" onClick={generate} disabled={busy || !ready}>
-          {busy ? '만드는 중…' : 'Word 문제지 만들기'}
+        <button className="primary" onClick={generate} disabled={busy || !ready || aiRunning}>
+          {busy ? '만드는 중…' : aiRunning ? 'AI 확인이 끝나면 만들 수 있습니다' : 'Word 문제지 만들기'}
         </button>
         {!ready && draft.items.length > 0 && <span className="help">제목을 입력해 주세요.</span>}
       </div>

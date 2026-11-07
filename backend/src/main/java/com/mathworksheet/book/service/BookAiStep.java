@@ -21,7 +21,6 @@ import com.mathworksheet.ai.LlmBudgetException;
 import com.mathworksheet.ai.LlmClient;
 import com.mathworksheet.ai.LlmCredentialsProvider;
 import com.mathworksheet.ai.LlmException;
-import com.mathworksheet.ai.check.AnswerCompare;
 import com.mathworksheet.ai.task.AiTasks;
 import com.mathworksheet.ai.task.StandardUnits;
 import com.mathworksheet.book.domain.Book;
@@ -181,13 +180,11 @@ public class BookAiStep {
     // ---------- 문제 하나: 준비(DB, 이 스레드) → AI 호출(동시) → 반영(DB, 이 스레드) ----------
 
     /** AI 호출에 필요한 것을 미리 담는다(작업 스레드는 DB를 만지지 않는다) */
-    record Prepared(AiTasks.ProblemInput input, StandardUnits.Unit unit, List<AiTasks.Typed> typed, boolean solvable,
-                    boolean choice, boolean summarize) {
+    record Prepared(AiTasks.ProblemInput input, StandardUnits.Unit unit, List<AiTasks.Typed> typed, boolean choice) {
     }
 
     /** AI 결과. 실패하면 error */
-    record Computed(AiTasks.Classified classified, AiTasks.Summary summary, AiTasks.Quote quote, AiTasks.Solved solved,
-                    String error) {
+    record Computed(AiTasks.Classified classified, AiTasks.Quote quote, String error) {
     }
 
     private Prepared prepare(BookAnalyzer.Analyzed a, List<StandardUnit> mids, Map<Long, List<AiTasks.Typed>> typesByMid) {
@@ -213,9 +210,11 @@ public class BookAiStep {
                     : mids.getFirst().getSemester(), String.join(" / ", mids.stream().map(StandardUnit::getName).toList()),
                     subs.stream().map(StandardUnit::getName).toList());
         }
-        // 그림이 있는 문제는 글만으로 풀 수 없어 독립 풀이를 하지 않는다
-        boolean solvable = !a.hasFigure() && !p.getBodyMarkdown().contains("그림");
-        return new Prepared(input, unit, typed, solvable, p.getType() == ProblemType.CHOICE, needsSummary(m, p.isEssay()));
+        // 해설 요약·독립 풀이는 시험지에 뽑힐 때 한다(5.5-5, 11-03 결정). 그때 쓸 풀이 원문을 남긴다(읽기 전용)
+        if (needsSummary(m, p.isEssay())) {
+            p.setExplanationSource(explanation);
+        }
+        return new Prepared(input, unit, typed, p.getType() == ProblemType.CHOICE);
     }
 
     /**
@@ -225,36 +224,24 @@ public class BookAiStep {
         return essay || m.explanation() != null && m.explanation().text() != null && !m.explanation().text().isBlank();
     }
 
-    /** 작업 스레드: AI만 부른다. 비용 상한은 그대로 던져 전체를 멈춘다 */
+    /** 작업 스레드: AI만 부른다(분류·정답 인용). 비용 상한은 그대로 던져 전체를 멈춘다 */
     static Computed compute(AiTasks ai, Prepared w) {
         AiTasks.ProblemInput input = w.input();
         boolean hasExplanation = input.explanation() != null && !input.explanation().isBlank();
         AiTasks.Classified c = null;
-        AiTasks.Summary s = null;
         AiTasks.Quote q = null;
-        AiTasks.Solved solved = null;
         try {
             if (w.unit() != null) {
                 c = ai.classify(input, w.unit(), w.typed(), AiTasks.HAIKU);
             }
-            if (hasExplanation && w.summarize()) {
-                s = ai.summarize(input);
-                if (s.metaTalk()) {
-                    s = ai.summarize(input, 2);
-                }
-            }
             if (input.answer() == null && hasExplanation) {
                 q = ai.quoteAnswer(input);
             }
-            boolean answered = input.answer() != null || (q != null && q.valid());
-            if (answered && w.solvable()) {
-                solved = ai.solve(input.body(), List.of(), input.subQuestions());
-            }
-            return new Computed(c, s, q, solved, null);
+            return new Computed(c, q, null);
         } catch (LlmBudgetException e) {
             throw e;
         } catch (LlmException e) {
-            return new Computed(c, s, q, solved, e.getMessage());
+            return new Computed(c, q, e.getMessage());
         }
     }
 
@@ -281,9 +268,6 @@ public class BookAiStep {
         if (c.classified() != null) {
             applyClassification(p, c.classified(), subsOf(mids));
         }
-        if (c.summary() != null) {
-            applySummary(p, c.summary());
-        }
         if (c.quote() != null) {
             if (c.quote().valid()) {
                 BookAnalyzer.setAnswer(p, c.quote().quote());
@@ -291,9 +275,6 @@ public class BookAiStep {
             } else {
                 p.flag("정답을 찾지 못함(해설에서 확인)");
             }
-        }
-        if (c.solved() != null && p.getAnswer() != null) {
-            applySolved(p, c.solved());
         }
         if (c.error() != null) {
             p.flag("AI 처리 실패: " + cut(c.error(), 80));
@@ -328,33 +309,6 @@ public class BookAiStep {
             p.markSimple(true, "AI");
         }
         p.appendAiLog(log("CLASSIFY", c.subUnit() + " / " + c.type() + " / " + c.difficulty() + (c.simple() ? " / 단순" : "")));
-    }
-
-    private void applySummary(Problem p, AiTasks.Summary s) {
-        p.setExplanationSummary(s.summary());
-        if (p.isEssay() && (p.getRubric() == null || p.getRubric().isBlank()) && !s.rubric().isBlank()) {
-            // 정답지에 채점 기준이 없을 때만 AI가 쓴 기준(원본과 구분: AI 기록에 남김)
-            p.setRubric(s.rubric());
-            p.appendAiLog(log("SUMMARY", "채점 기준은 AI가 씀"));
-        }
-        if (s.metaTalk()) {
-            p.flag("해설 요약에 원문 이야기가 섞임(요약 확인)");
-        }
-    }
-
-    /** 그림 없는 문제: 정답을 보여 주지 않고 풀게 해서 정답지 답과 다르면 확인 필요(10-29 사용자 승인) */
-    private void applySolved(Problem p, AiTasks.Solved s) {
-        boolean same;
-        if (p.getType() == ProblemType.CHOICE) {
-            int want = "①②③④⑤".indexOf(p.getAnswer().strip().charAt(0)) + 1;
-            same = want > 0 && want == s.choiceAnswer();
-        } else {
-            same = AnswerCompare.compare(p.getAnswer(), s.joinedAnswer()).same();
-        }
-        p.appendAiLog(log("SOLVE", (same ? "같음" : "다름") + ": " + cut(s.joinedAnswer(), 60)));
-        if (!same) {
-            p.flag("정답지 답과 AI 풀이가 다름(정답 확인)");
-        }
     }
 
     /** 이만큼 비슷하면 같은 유형으로 본다(글자 두 개씩 묶음의 겹침 비율) */

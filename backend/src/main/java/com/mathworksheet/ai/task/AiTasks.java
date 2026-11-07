@@ -446,6 +446,69 @@ public final class AiTasks {
         return new Solved(texts(r.output().path("answers")), r.output().path("choiceAnswer").asInt(), r.output().path("work").asText(), r);
     }
 
+    // ---------- 본문 대조(확인 필요 표시만) ----------
+
+    /** @param kind 빠짐·바뀜·섞임·잘림 */
+    public record BodyDiff(String original, String stored, String kind) {
+    }
+
+    /** 다른 곳이 없으면 same. AI가 쓴 원본 글은 확인 필요 사유에만 쓰고 본문에 넣지 않는다(절대 원칙 1·2) */
+    public record BodyCheck(boolean same, List<BodyDiff> diffs, Response response) {
+
+        public boolean differs() {
+            return !same && !diffs.isEmpty();
+        }
+    }
+
+    static final String BODY_CHECK_SYSTEM = """
+            너는 한국 중학교 수학 학원에서 내신 시험지를 만드는 프로그램의 보조다.
+            프로그램은 출판사 PDF에서 문제 글을 자동으로 읽어 저장한다. 너는 저장한 글이 원본과 다른 곳을 찾아 알리기만 한다.
+            글을 고쳐 쓰지 않는다. 답은 반드시 주어진 도구 형식으로만 한다.""";
+
+    /**
+     * 원본 쪽에서 문제 부분을 자른 그림과 저장 본문(Word에 찍히는 글)을 비교한다(설계서 5장 B, 11-03 결정).
+     *
+     * @param pageImages 문제가 걸친 쪽마다 문제 부분 그림(PNG). 위치를 모르면 쪽 전체
+     * @param model      시험 후 정한다(11-07 시험: Haiku·Sonnet 비교)
+     */
+    public BodyCheck bodyCheck(String number, String body, List<byte[]> pageImages, String model) {
+        ObjectNode schema = schema("""
+                {"type":"object","additionalProperties":false,"required":["same","diffs"],"properties":{
+                  "same":{"type":"boolean"},
+                  "diffs":{"type":"array","maxItems":5,"items":{"type":"object","additionalProperties":false,
+                    "required":["original","stored","kind"],"properties":{
+                      "original":{"type":"string"},"stored":{"type":"string"},
+                      "kind":{"type":"string","enum":["빠짐","바뀜","섞임","잘림"]}}}}}}""");
+        StringBuilder u = new StringBuilder();
+        u.append("원본 쪽에서 ").append(number == null ? "" : number + "번 ").append("문제 부분을 자른 그림 ")
+                .append(pageImages.size()).append("장을 함께 보냈다. 아래는 프로그램이 그 문제에서 읽어 저장한 글이다.\n\n저장한 글:\n")
+                .append(body).append('\n');
+        u.append("""
+
+                할 일: 저장한 글이 원본 그림의 그 문제와 다른 곳을 찾는다.
+                다르다고 볼 것:
+                - 글자·낱말·숫자·기호가 빠지거나 바뀜(빠짐, 바뀜)
+                - 수식의 값이나 모양이 다름: 분수의 위아래, 지수, 각도, 부호, 문자(바뀜)
+                - 다른 문제나 옆 칸의 글(예: 다음 번호 문제, 읽을거리 상자)이 섞임(섞임)
+                - 문장이나 보기가 중간에 끊김(잘림)
+                다르다고 보지 않을 것:
+                - 수식을 LaTeX로 적은 표기 차이(예: \\frac{1}{2}와 그림 속 분수 모양은 같다)
+                - 띄어쓰기·줄바꿈·문장 부호 위치 차이
+                - [그림:…] 표시(그림이 들어갈 자리), 그림 속 글자가 저장한 글에 없는 것
+                - 빈칸 상자(□)가 비어 있거나 밑줄로 보이는 것
+                - 문제 번호, 난이도 표시, 쪽 머리말·꼬리말이 저장한 글에 없는 것
+                - 보기 번호 모양(①과 (1))
+                그림에 다른 문제도 함께 보이면 저장한 글과 같은 문제만 비교한다.
+                diffs: 다른 곳마다 original(원본에 보이는 글, 짧게), stored(저장한 글의 해당 부분, 짧게), kind. 없으면 빈 목록.
+                same: 다른 곳이 없으면 true. 확실하지 않은 차이는 넣지 않는다.""");
+        Response r = call(new Request(Purpose.BODY_CHECK, model, BODY_CHECK_SYSTEM, u.toString(), "body_check", schema, 4000, "low",
+                pageImages));
+        List<BodyDiff> diffs = new ArrayList<>();
+        r.output().path("diffs").forEach(d -> diffs.add(new BodyDiff(d.path("original").asText(), d.path("stored").asText(),
+                d.path("kind").asText())));
+        return new BodyCheck(r.output().path("same").asBoolean(), List.copyOf(diffs), r);
+    }
+
     // ---------- 공용 ----------
 
     private Response call(Request r) {
