@@ -56,6 +56,18 @@ class AiResultsTest {
     }
 
     @Test
+    void 똑같거나_띄어쓰기만_다른_차이는_경고하지_않는다() {
+        Problem p = new Problem(ProblemType.SHORT, "본문", "교과서", "중1", 1, "1");
+        List<AiTasks.BodyDiff> diffs = List.of(new AiTasks.BodyDiff("(2) 정십오각형", "(2) 정십오각형", "바뀜"),
+                new AiTasks.BodyDiff("DC의 연장선", "DC 의 연장선", "바뀜"));
+
+        AiResults.applyBodyCheck(p, new AiTasks.BodyCheck(false, diffs, null), "m");
+
+        assertThat(p.qualityReasonList()).isEmpty();
+        assertThat(p.getAiLog()).contains("띄어쓰기만 다른 2곳 무시");
+    }
+
+    @Test
     void AI가_다르다고만_하고_다른_곳을_말하지_않으면_표시하지_않는다() {
         Problem p = new Problem(ProblemType.SHORT, "본문", "교과서", "중1", 1, "1");
 

@@ -1,6 +1,7 @@
 package com.mathworksheet.pickai;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import com.mathworksheet.ai.check.AnswerCompare;
 import com.mathworksheet.ai.task.AiTasks;
@@ -49,14 +50,27 @@ public final class AiResults {
 
     /** 다른 곳이 있으면 확인 필요만. AI가 읽은 원본 글은 사유로 보여 줄 뿐 본문에 쓰지 않는다 */
     public static void applyBodyCheck(Problem p, AiTasks.BodyCheck c, String model) {
-        if (!c.differs()) {
-            p.appendAiLog(log("BODY_CHECK", "같음 (" + model + ")"));
+        List<AiTasks.BodyDiff> diffs = real(c.diffs());
+        if (c.same() || diffs.isEmpty()) {
+            p.appendAiLog(log("BODY_CHECK", "같음 (" + model + ")" + (c.diffs().isEmpty() ? "" : " 띄어쓰기만 다른 " + c.diffs().size() + "곳 무시")));
             return;
         }
-        AiTasks.BodyDiff d = c.diffs().getFirst();
+        AiTasks.BodyDiff d = diffs.getFirst();
         String what = d.kind() + ": 원본 '" + cut(d.original(), 30) + "' / 저장 '" + cut(d.stored(), 30) + "'";
-        p.appendAiLog(log("BODY_CHECK", "다름 " + c.diffs().size() + "곳 (" + model + ") " + what));
-        p.flag("본문이 원본과 다를 수 있음(AI " + what + (c.diffs().size() > 1 ? " 외 " + (c.diffs().size() - 1) + "곳" : "") + ")");
+        p.appendAiLog(log("BODY_CHECK", "다름 " + diffs.size() + "곳 (" + model + ") " + what));
+        p.flag("본문이 원본과 다를 수 있음(AI " + what + (diffs.size() > 1 ? " 외 " + (diffs.size() - 1) + "곳" : "") + ")");
+    }
+
+    /**
+     * 지시문에서 다르다고 보지 말라고 한 띄어쓰기 차이와, 원본과 저장 글이 똑같은 "차이"를 뺀다(11-07 시험: 잘못된 경고의 대부분).
+     * AI 답만 거르고 본문은 보지 않는다
+     */
+    static List<AiTasks.BodyDiff> real(List<AiTasks.BodyDiff> diffs) {
+        return diffs.stream().filter(d -> !squash(d.original()).equals(squash(d.stored()))).toList();
+    }
+
+    private static String squash(String s) {
+        return s == null ? "" : s.replaceAll("\\s+", "");
     }
 
     /** 해설 요약이 없을 때 해설 자리에 쓸 정답지 풀이 앞부분(원문 그대로) */

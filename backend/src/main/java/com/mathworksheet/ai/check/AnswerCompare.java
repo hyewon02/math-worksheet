@@ -126,9 +126,54 @@ public final class AnswerCompare {
         Double vx = value(x);
         Double vy = value(y);
         if (vx != null && vy != null) {
-            return Math.abs(vx - vy) <= EPS * Math.max(1, Math.abs(vx));
+            return close(vx, vy);
         }
-        return squash(x).equals(squash(y));
+        return squash(x).equals(squash(y)) || sameWithLetters(x, y);
+    }
+
+    private static boolean close(double a, double b) {
+        return Math.abs(a - b) <= EPS * Math.max(1, Math.abs(a));
+    }
+
+    /** 문자를 넣어 볼 값 두 벌(우연히 같아지지 않게 서로 무관한 수) */
+    private static final double[][] TRIAL = {{1.7182, 2.3026, 3.1416, 0.5772, 1.4142, 2.6458},
+            {2.9957, 0.6931, 1.6487, 3.8712, 0.3679, 1.2599}};
+
+    /**
+     * 문자식(예: a/3와 1/3 a, 2πr와 2rπ): 두 쪽에 쓰인 한 글자 문자가 같고, 문자에 값 두 벌을 넣어 계산한 값이 모두 같으면 같은 답(11-07 사용자 승인).
+     * 비교에만 쓰고 저장하는 답은 바꾸지 않는다
+     */
+    static boolean sameWithLetters(String a, String b) {
+        String x = prep(a);
+        String y = prep(b);
+        java.util.SortedSet<Character> lx = letters(x);
+        if (lx.isEmpty() || !lx.equals(letters(y))) {
+            return false;
+        }
+        for (double[] trial : TRIAL) {
+            java.util.Map<Character, Double> vars = new java.util.HashMap<>();
+            int i = 0;
+            for (char c : lx) {
+                vars.put(c, trial[i++ % trial.length] + i / 7.0);
+            }
+            Double vx = eval(x, vars);
+            Double vy = eval(y, vars);
+            if (vx == null || vy == null || !close(vx, vy)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** 수식 명령(\frac 등)을 뺀 뒤 남은 한 글자 문자 */
+    private static java.util.SortedSet<Character> letters(String t) {
+        java.util.SortedSet<Character> out = new java.util.TreeSet<>();
+        for (char c : t.replaceAll("\\\\[a-zA-Z]+", "").toCharArray()) {
+            if (c >= 'a' && c <= 'z') {
+                out.add(c);
+            }
+        }
+        return out;
     }
 
     /** 표기 정리(비교용): 수식 명령·단위·왼쪽 이름 떼기 */
@@ -174,14 +219,22 @@ public final class AnswerCompare {
 
     /** 계산되면 값, 아니면 null */
     static Double value(String s) {
-        String t = s.replaceAll("\\\\[dt]frac", "\\\\frac").replace("\\times", "*").replace("×", "*").replace("\\cdot", "*")
+        return eval(prep(s), null);
+    }
+
+    private static String prep(String s) {
+        return s.replaceAll("\\\\[dt]frac", "\\\\frac").replace("\\times", "*").replace("×", "*").replace("\\cdot", "*")
                 .replace("·", "*").replace("\\div", "/").replace("÷", "/").replace("\\pi", "π").replace("−", "-")
                 .replaceAll("\\s+", "");
-        if (t.isEmpty() || !t.matches("[0-9.+\\-*/^()π{}\\\\a-z\\[\\]]+") || !t.matches(".*[0-9π].*")) {
+    }
+
+    /** @param vars 문자 값(null이면 문자가 있으면 계산하지 않음) */
+    private static Double eval(String t, java.util.Map<Character, Double> vars) {
+        if (t.isEmpty() || !t.matches("[0-9.+\\-*/^()π{}\\\\a-z\\[\\]]+") || !t.matches(".*[0-9π].*") && vars == null) {
             return null;
         }
         try {
-            Parser p = new Parser(t);
+            Parser p = new Parser(t, vars);
             double v = p.expr();
             return p.pos == t.length() && Double.isFinite(v) ? v : null;
         } catch (RuntimeException e) {
@@ -192,10 +245,16 @@ public final class AnswerCompare {
     /** 작은 수식 계산기: + - * / ^, 괄호·중괄호, \frac{}{}, \sqrt{}, π, 곱셈 기호 생략(2π, 3\sqrt{2}, 2(3+1)) */
     private static final class Parser {
         final String s;
+        final java.util.Map<Character, Double> vars;
         int pos;
 
-        Parser(String s) {
+        Parser(String s, java.util.Map<Character, Double> vars) {
             this.s = s;
+            this.vars = vars;
+        }
+
+        boolean variable() {
+            return vars != null && pos < s.length() && vars.containsKey(s.charAt(pos));
         }
 
         double expr() {
@@ -227,7 +286,8 @@ public final class AnswerCompare {
 
         boolean startsFactor() {
             char c = s.charAt(pos);
-            return Character.isDigit(c) || c == 'π' || c == '(' || c == '{' || s.startsWith("\\frac", pos) || s.startsWith("\\sqrt", pos);
+            return Character.isDigit(c) || c == 'π' || c == '(' || c == '{' || s.startsWith("\\frac", pos) || s.startsWith("\\sqrt", pos)
+                    || variable();
         }
 
         double power() {
@@ -265,6 +325,9 @@ public final class AnswerCompare {
             if (c == 'π') {
                 pos++;
                 return Math.PI;
+            }
+            if (variable()) {
+                return vars.get(s.charAt(pos++));
             }
             if (s.startsWith("\\frac", pos)) {
                 pos += 5;

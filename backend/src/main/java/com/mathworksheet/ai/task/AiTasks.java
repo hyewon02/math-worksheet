@@ -469,7 +469,7 @@ public final class AiTasks {
      * 원본 쪽에서 문제 부분을 자른 그림과 저장 본문(Word에 찍히는 글)을 비교한다(설계서 5장 B, 11-03 결정).
      *
      * @param pageImages 문제가 걸친 쪽마다 문제 부분 그림(PNG). 위치를 모르면 쪽 전체
-     * @param model      시험 후 정한다(11-07 시험: Haiku·Sonnet 비교)
+     * @param model      기본 Sonnet(11-07 시험으로 사용자 결정, PickedAiJobs.checkModel)
      */
     public BodyCheck bodyCheck(String number, String body, List<byte[]> pageImages, String model) {
         ObjectNode schema = schema("""
@@ -583,6 +583,6 @@ public final class AiTasks {
     /** 리포트용: 용도별 모델 */
     public static Map<String, String> models() {
         return Map.of("분류", HAIKU + " (비교 " + SONNET + ")", "대표 유형", SONNET, "해설 요약", HAIKU, "정답 인용", SONNET,
-                "변형 생성", OPUS, "독립 풀이", SONNET);
+                "변형 생성", OPUS, "독립 풀이", SONNET, "본문 대조", SONNET + " (11-07 시험으로 결정)");
     }
 }

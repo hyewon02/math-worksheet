@@ -37,7 +37,7 @@ import com.mathworksheet.config.AppProperties;
 public class PickedAiJobs {
 
     private static final Logger log = LoggerFactory.getLogger(PickedAiJobs.class);
-    /** 문제 하나의 비용 상한 계산용(추정: 요약 $0.001, 그림 포함 풀이 $0.01, 본문 대조 Sonnet $0.02, 넉넉히) */
+    /** 문제 하나의 비용 상한 계산용(11-07 실측: 요약 $0.0004, 그림 포함 풀이 $0.006, 본문 대조 Sonnet $0.004, 넉넉히) */
     static final double DOLLARS_PER_PROBLEM = 0.05;
     private static final int KEEP_JOBS = 20;
     private static final int MAX_PROBLEMS = 200;
@@ -65,10 +65,10 @@ public class PickedAiJobs {
         this.properties = properties;
     }
 
-    /** 본문 대조 모델. 설정이 없으면 기본값(11-07 시험 후 정한다) */
+    /** 본문 대조 모델. 설정이 없으면 Sonnet(11-07 시험: 알려진 오류 3/3, Haiku는 합쳐짐을 놓침. 사용자 결정) */
     String checkModel() {
         String m = properties.llm().bodyCheckModel();
-        return m == null || m.isBlank() ? AiTasks.HAIKU : m;
+        return m == null || m.isBlank() ? AiTasks.SONNET : m;
     }
 
     /** 할 일이 남은 문제만 맡는다. 남은 것이 없으면 바로 끝난 작업을 돌려준다 */

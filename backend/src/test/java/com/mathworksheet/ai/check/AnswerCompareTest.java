@@ -56,4 +56,18 @@ class AnswerCompareTest {
         assertThat(same("∠BOC (또는 ∠COB)", "∠BOC")).isTrue();
         assertThat(same("∠BOC (또는 ∠COB)", "∠AOB")).isFalse();
     }
+
+    @Test
+    void 쓰는_순서만_다른_문자식은_같은_답으로_본다() {
+        assertThat(same("\\(\\frac{a}{3}\\)", "\\(\\frac{1}{3}a\\)")).isTrue();
+        assertThat(same("(1) \\(2 \\pi r\\) (2) \\(r l\\)", "(1) 2rπ (2) lr")).isTrue();
+        assertThat(same("2a", "a+a")).isTrue();
+    }
+
+    @Test
+    void 값이나_문자가_다른_문자식은_다른_답이다() {
+        assertThat(same("\\(\\frac{a}{3}\\)", "\\(\\frac{a}{6}\\)")).isFalse();
+        assertThat(same("\\(\\frac{a}{3}\\)", "\\(\\frac{b}{3}\\)")).isFalse();
+        assertThat(same("\\(a^{2}\\)", "\\(2a\\)")).isFalse();
+    }
 }
