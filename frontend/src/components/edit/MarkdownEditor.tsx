@@ -14,6 +14,8 @@ export interface EditorHandle {
   replaceRange: (from: number, to: number, text: string) => void
   /** 커서 자리(글자 수) */
   cursor: () => number
+  /** 마우스로 고른 부분. 고르지 않았으면 null */
+  selection: () => { from: number; to: number; text: string } | null
 }
 
 /** 글 안에서 pos를 감싸는 \( … \) 수식(표시 포함 자리). 화면 편집용으로만 쓴다 */
@@ -89,6 +91,12 @@ const MarkdownEditor = forwardRef<EditorHandle, Props>(function MarkdownEditor(p
     },
     focus: () => view.current?.focus(),
     cursor: () => view.current?.state.selection.main.head ?? 0,
+    selection: () => {
+      const v = view.current
+      if (!v) return null
+      const { from, to } = v.state.selection.main
+      return from === to ? null : { from, to, text: v.state.sliceDoc(from, to) }
+    },
     mathAtCursor: () => {
       const v = view.current
       return v ? findMathAt(v.state.doc.toString(), v.state.selection.main.head) : null

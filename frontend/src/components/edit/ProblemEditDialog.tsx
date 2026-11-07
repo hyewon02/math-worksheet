@@ -5,6 +5,7 @@ import { nextSubMarker } from '../../pages/bank/bank'
 import { renderMarkdown } from '../../preview/render'
 import MarkdownEditor, { type EditorHandle, findMathAt } from './MarkdownEditor'
 import MathEditDialog from './MathEditDialog'
+import { answerForDisplay, textToTex } from './mathText'
 
 const CIRCLED = ['①', '②', '③', '④', '⑤']
 const TYPE_LABEL: Record<ProblemType, string> = { CHOICE: '객관식', SHORT: '단답형', ESSAY: '서술형' }
@@ -16,6 +17,8 @@ interface Props {
   /** 자세히 보기에서 열었을 때: 저장 뒤 다음 문제로 넘어갈 수 있다 */
   hasNext?: boolean
   onSavedNext?: () => void
+  /** 문제 나누기 뒤: 앞 문제 id와 새로 생긴 뒤 문제 id(화면이 바로 고치고 뒤 문제를 다음에 넣는다) */
+  onSplit?: (firstId: number, secondId: number) => void
 }
 
 /** "표" 단추가 넣는 틀. 칸 글자를 바꿔 쓴다 */
@@ -29,7 +32,7 @@ type MathTarget = { tex: string; apply: (tex: string) => void }
  * 원본 본문이 바뀌는 유일한 곳이라 선생님이 쓴 글자를 그대로 보낸다(정리하지 않는다).
  * 저장하면 서버가 Word 수식으로 바뀌는지 보고, 안 되는 수식은 미리보기에 빨갛게 보여 준다.
  */
-export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext = false, onSavedNext }: Props) {
+export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext = false, onSavedNext, onSplit }: Props) {
   const [type, setType] = useState<ProblemType>(problem.type)
   // 표시 보정이 있으면 보이는 글자로 고친다. 손대지 않고 저장하면 저장 본문은 그대로다
   const shownBody = problem.displayMarkdown ?? problem.bodyMarkdown
@@ -48,16 +51,48 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
   const [savedBody, setSavedBody] = useState(shownBody)
   const [goNext, setGoNext] = useState(hasNext)
   const editor = useRef<EditorHandle>(null)
+  const answerInput = useRef<HTMLInputElement>(null)
+
+  /** 정답 칸: 고른 글이 있으면 그 글을 수식으로, 없으면 끝에 새 수식 */
+  const editAnswerMath = () => {
+    const el = answerInput.current
+    const from = el?.selectionStart ?? answer.length
+    const to = el?.selectionEnd ?? answer.length
+    const picked = answer.slice(from, to)
+    setMath({
+      tex: picked ? textToTex(picked) : '',
+      apply: (tex) => {
+        if (!tex) return
+        setAnswer(answer.slice(0, from) + `\\(${tex}\\)` + answer.slice(to))
+        setAnswerLater(false)
+      },
+    })
+  }
 
   const figures = useMemo(() => [...problem.figures, ...(problem.group?.figures ?? [])], [problem])
   const render = (text: string) => ({
     __html: renderMarkdown(text, { figure: (m) => figures.find((f) => f.marker === m), failedMath }),
   })
 
+  const [sourceTab, setSourceTab] = useState<'problem' | 'answer'>('problem')
+
+  /** 미리보기에서 누른 수식을 수식 창으로 고친다(보이는 모양을 눌러 고치기). 위치는 렌더링이 남긴 원문 자리 */
+  const editClickedMath = (e: React.MouseEvent, text: string, apply: (next: string) => void) => {
+    const el = (e.target as HTMLElement).closest('[data-start]') as HTMLElement | null
+    if (!el) return
+    const at = findMathAt(text, Number(el.dataset.start) + 2)
+    if (!at) return
+    setMath({ tex: at.tex, apply: (tex) => apply(text.slice(0, at.from) + `\\(${tex}\\)` + text.slice(at.to)) })
+  }
+
   const editBodyMath = () => {
     const at = editor.current?.mathAtCursor()
+    const sel = editor.current?.selection()
     if (at) {
       setMath({ tex: at.tex, apply: (tex) => editor.current?.replaceRange(at.from, at.to, `\\(${tex}\\)`) })
+    } else if (sel) {
+      // 글로 깨진 수식(예: "180° × (□)")을 골라 수식으로 바꾼다
+      setMath({ tex: textToTex(sel.text), apply: (tex) => tex && editor.current?.replaceRange(sel.from, sel.to, `\\(${tex}\\)`) })
     } else {
       setMath({ tex: '', apply: (tex) => tex && editor.current?.insertAtCursor(`\\(${tex}\\)`) })
     }
@@ -85,7 +120,8 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
     if (!window.confirm('커서 자리에서 두 문제로 나눌까요? 뒤 문제는 정답이 비어 있어 확인 필요로 표시됩니다.')) return
     setSaving(true)
     try {
-      await api.post(`/api/problems/${problem.id}/split`, { version, first: body.slice(0, at), second: body.slice(at) })
+      const r = await api.post<{ id: number }>(`/api/problems/${problem.id}/split`, { version, first: body.slice(0, at), second: body.slice(at) })
+      onSplit?.(problem.id, r.id)
       onClose()
     } catch (e) {
       setError((e as ApiError).message)
@@ -114,8 +150,13 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
       setFailedMath(result.failedMath)
       if (markOk && result.failedMath.length === 0) {
         await api.post(`/api/problems/${problem.id}/ok`)
+        // 화면에는 "이상 없음"까지 끝난 상태를 넘긴다(전에는 저장 직후 상태라 노란 표시가 남았음)
+        const fresh = await api.get<ProblemView>(`/api/problems/${problem.id}`)
+        setVersion(fresh.version)
+        onSaved({ ...result, problem: fresh })
+      } else {
+        onSaved(result)
       }
-      onSaved(result)
       if (result.failedMath.length > 0) {
         setMessage('저장했습니다. 빨갛게 표시된 수식은 Word에서 수식으로 바뀌지 않습니다. 고쳐서 다시 저장해 주세요.')
       } else if (result.warning) {
@@ -142,7 +183,34 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
         </div>
         <div className="edit-columns">
           <section className="edit-source">
-            {problem.source ? (
+            {(problem.answerSource || problem.explanationSource) && (
+              <div className="row source-tabs">
+                <button className={sourceTab === 'problem' ? 'primary' : ''} onClick={() => setSourceTab('problem')}>
+                  원본 문제
+                </button>
+                <button className={sourceTab === 'answer' ? 'primary' : ''} onClick={() => setSourceTab('answer')}>
+                  정답지
+                </button>
+              </div>
+            )}
+            {sourceTab === 'answer' ? (
+              <>
+                {problem.explanationSource && (
+                  <div className="answer-source">
+                    <p className="help">정답지에서 이 문제에 짝지은 풀이(원문)</p>
+                    <div className="rendered" dangerouslySetInnerHTML={render(problem.explanationSource)} />
+                  </div>
+                )}
+                {problem.answerSource ? (
+                  <>
+                    <p className="help">정답지 파일 {problem.answerSource.filePage}쪽</p>
+                    <img src={problem.answerSource.imageUrl} alt="정답지 쪽" />
+                  </>
+                ) : (
+                  <p className="help">정답지 쪽 위치가 없습니다(이 기능 전에 등록한 책). 책을 다시 등록하면 나옵니다.</p>
+                )}
+              </>
+            ) : problem.source ? (
               <>
                 <p className="help">
                   원본 {problem.source.printedPage != null ? `${problem.source.printedPage}쪽` : `파일 ${problem.source.filePage}쪽`}
@@ -181,7 +249,7 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
               <button disabled={saving} onClick={split} title="합쳐진 두 문제를 커서 자리에서 나눕니다">
                 여기서 나누기
               </button>
-              <button onClick={editBodyMath} title="커서가 수식 안에 있으면 그 수식을, 아니면 새 수식을 넣습니다">
+              <button onClick={editBodyMath} title="커서가 수식 안에 있으면 그 수식을 고칩니다. 글을 고르고 누르면 그 글을 수식으로 바꿉니다(예: 깨진 분수)">
                 수식 고치기·넣기
               </button>
             </div>
@@ -234,6 +302,7 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
                 <input
                   className="grow"
                   value={answer}
+                  ref={answerInput}
                   placeholder="하위 문항은 (1) 27개 (2) 35개처럼"
                   onChange={(e) => {
                     setAnswer(e.target.value)
@@ -241,11 +310,35 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
                   }}
                 />
               )}
+              {type !== 'CHOICE' && (
+                <button
+                  title="정답에 수식을 넣습니다. 칸에서 글을 고르고 누르면 그 글을 수식으로 바꿉니다"
+                  onClick={editAnswerMath}
+                >
+                  수식 넣기
+                </button>
+              )}
               <label>
                 <input type="checkbox" checked={answerLater} onChange={(e) => setAnswerLater(e.target.checked)} />
                 나중에 입력
               </label>
             </div>
+            {type !== 'CHOICE' && answer.trim() && (
+              <div className="answer-shown">
+                <span className="help">정답 모양(수식을 누르면 고칩니다):</span>{' '}
+                <span
+                  className="rendered"
+                  onClick={(e) => {
+                    const shown = answerForDisplay(answer)
+                    editClickedMath(e, shown, (next) => {
+                      setAnswer(next)
+                      setAnswerLater(false)
+                    })
+                  }}
+                  dangerouslySetInnerHTML={render(answerForDisplay(answer))}
+                />
+              </div>
+            )}
 
             <label className="stack">
               <span>
@@ -260,9 +353,11 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
               </label>
             )}
 
-            <strong>미리보기</strong>
+            <strong>
+              미리보기 <span className="help">수식을 누르면 수식 창으로 고칩니다</span>
+            </strong>
             <div className="sheet-column edit-preview">
-              <div className="rendered" dangerouslySetInnerHTML={render(body)} />
+              <div className="rendered clickable-math" onClick={(e) => editClickedMath(e, body, setBody)} dangerouslySetInnerHTML={render(body)} />
               {type === 'CHOICE' && (
                 <ol className="choices">
                   {choices.map((c, i) => (

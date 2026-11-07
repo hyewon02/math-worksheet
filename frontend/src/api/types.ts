@@ -52,6 +52,10 @@ export interface ProblemView {
   typeId: number | null
   /** 표시 보정을 적용한 본문(저장 본문은 그대로). 보정이 없으면 null */
   displayMarkdown?: string | null
+  /** 정답지 풀이 원문(읽기 전용, 등록 때 짝지은 것) */
+  explanationSource?: string | null
+  /** 정답지 그 쪽(11-07 이후 등록한 책만) */
+  answerSource?: { bookFileId: number; filePage: number; printedPage: number | null; imageUrl: string } | null
 }
 
 /** 문제 고르기 화면의 칩 숫자 */

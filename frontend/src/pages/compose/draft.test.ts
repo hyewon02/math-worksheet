@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ProblemView } from '../../api/types'
-import { addProblem, emptyDraft, move, numbers, replaceAt, replaceWithSelection, setSpace, splitGroups, toRequest } from './draft'
+import { addProblem, emptyDraft, insertAfter, move, numbers, replaceAt, replaceWithSelection, setSpace, splitGroups, toRequest } from './draft'
 
 const problem = (id: number, groupId: number | null = null): ProblemView => ({
   id,
@@ -101,5 +101,12 @@ describe('문제지 만들기 초안', () => {
       { itemId: 9, space: 'LARGE' },
       { problemId: 5, space: 'NORMAL' },
     ])
+  })
+
+  it('문제를 나누면 뒤 문제가 앞 문제 바로 다음에 들어간다', () => {
+    let d = addProblem(addProblem(emptyDraft(), problem(1)), problem(2))
+    d = insertAfter(d, 1, problem(9))
+    expect(d.items.map((i) => i.problemId)).toEqual([1, 9, 2])
+    expect(insertAfter(d, 1, problem(9)).items).toHaveLength(3)
   })
 })

@@ -93,7 +93,8 @@ public class BookAnalyzer {
 
     public List<Analyzed> analyze(Book book, SectionRules rules) {
         clear(book.getId());
-        List<AnswerEntry> entries = readAnswers(book);
+        Map<AnswerEntry, Long> answerFileOf = new java.util.IdentityHashMap<>();
+        List<AnswerEntry> entries = readAnswers(book, answerFileOf);
         Map<String, Section> sectionByName = new LinkedHashMap<>();
         sections.findByBookIdOrderByIdAsc(book.getId()).forEach(s -> sectionByName.put(SectionRules.key(s.getName()), s));
         List<Analyzed> out = new ArrayList<>();
@@ -113,7 +114,7 @@ public class BookAnalyzer {
                     for (AnswerMatcher.Match m : matches) {
                         ExtractedProblem e = m.problem();
                         Section section = sectionByName.get(SectionRules.key(e.section() == null ? "" : e.section()));
-                        out.add(save(book, unit, section, file, e, m, rendered, loaded));
+                        out.add(save(book, unit, section, file, e, m, rendered, loaded, answerFileOf));
                     }
                 } finally {
                     deleteQuietly(work);
@@ -132,7 +133,7 @@ public class BookAnalyzer {
     }
 
     /** 단원들의 정답 쪽(중복 없이)을 읽어 정답 원문으로 저장한다 */
-    private List<AnswerEntry> readAnswers(Book book) {
+    private List<AnswerEntry> readAnswers(Book book, Map<AnswerEntry, Long> fileOf) {
         Map<Long, int[]> byFile = new LinkedHashMap<>();
         for (Unit u : units.findByBookIdOrderBySortOrderAsc(book.getId())) {
             for (UnitRange r : ranges.findByUnitIdOrderByIdAsc(u.getId())) {
@@ -153,6 +154,7 @@ public class BookAnalyzer {
                         a.pageTo(), a.explicit(), a.series(), a.number(), cut(a.label(), 30), a.labeled(), a.text(), a.quick(),
                         a.rubric(), a.answerPage(), a.issues().isEmpty() ? null : String.join("\n", a.issues())));
             }
+            entries.forEach(a -> fileOf.put(a, file.getId()));
             all.addAll(entries);
         }
         return all;
@@ -172,7 +174,7 @@ public class BookAnalyzer {
     }
 
     private Analyzed save(Book book, Unit unit, Section section, BookFile file, ExtractedProblem e, AnswerMatcher.Match m,
-                          Map<String, FigureRenderer.Rendered> rendered, PageInputs.Loaded loaded) {
+                          Map<String, FigureRenderer.Rendered> rendered, PageInputs.Loaded loaded, Map<AnswerEntry, Long> answerFileOf) {
         ProblemType type = e.essay() ? ProblemType.ESSAY
                 : e.markers().kind() == ExtractedProblem.MarkerKind.CHOICES ? ProblemType.CHOICE : ProblemType.SHORT;
         String body = e.body();
@@ -238,6 +240,11 @@ public class BookAnalyzer {
         }
         if (!e.pages().isEmpty()) {
             p.addRegion(file.getId(), e.page(), e.printedPage(), 0, 0, 0, 0);
+        }
+        // 고치기 창에서 정답지 그 쪽을 보여 주려고 위치를 남긴다(풀이가 있으면 풀이 쪽)
+        AnswerEntry where = m.explanation() != null ? m.explanation() : m.quick();
+        if (where != null && answerFileOf.containsKey(where)) {
+            p.setAnswerSource(answerFileOf.get(where), where.answerPage());
         }
         // 정답: 규칙으로 뽑은 최종 답(정답지 원문의 연속된 일부)만 넣는다. 못 뽑았으면 AI 원문 인용 단계로
         String answer = m.finalAnswer().answer();

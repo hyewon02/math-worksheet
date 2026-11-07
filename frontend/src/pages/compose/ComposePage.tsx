@@ -10,6 +10,7 @@ import {
   addProblem,
   emptyDraft,
   fromWorksheet,
+  insertAfter,
   move,
   numbers,
   refreshPreview,
@@ -194,6 +195,32 @@ export default function ComposePage() {
       .catch(fail)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aiFinished])
+
+  /**
+   * 이 화면에서 고친 문제는 저장된 문제지의 그 문항에도 바로 반영한다(11-07 비교 2차: 고쳐도 Word에 안 나옴).
+   * 다른 곳에서 고친 문제는 전처럼 '모두 최신으로 갱신'을 눌러야 바뀐다(담을 때 내용 유지). 화면의 다른 변경은 그대로 둔다
+   */
+  const syncSaved = async (base: typeof draft, problemIds: number[]) => {
+    if (!base.worksheetId || base.version == null) return
+    const itemIds = base.items
+      .filter((i) => i.itemId != null && i.problemId != null && problemIds.includes(i.problemId))
+      .map((i) => i.itemId as number)
+    if (itemIds.length === 0) return
+    try {
+      const fresh = fromWorksheet(await api.post<WorksheetView>(`/api/worksheets/${base.worksheetId}/refresh`, { version: base.version, itemIds }))
+      const byItem = new Map(fresh.items.filter((i) => i.itemId != null).map((i) => [i.itemId, i]))
+      setDraft({
+        ...base,
+        version: fresh.version,
+        items: base.items.map((it) => {
+          const f = it.itemId != null && itemIds.includes(it.itemId) ? byItem.get(it.itemId) : undefined
+          return f ? { ...it, preview: f.preview, outdated: false } : it
+        }),
+      })
+    } catch (e) {
+      fail(e)
+    }
+  }
 
   /** 다른 문제로 바꾸기: 고른 조건(범위)에서 같은 단원·유형·난이도·형식부터 */
   const swap = async (index: number) => {
@@ -470,7 +497,24 @@ export default function ComposePage() {
           problem={editing}
           onSaved={(r) => {
             remember(r.problem)
-            change(refreshPreview(draft, r.problem))
+            const next = refreshPreview(draft, r.problem)
+            change(next)
+            syncSaved(next, [r.problem.id])
+          }}
+          onSplit={async (firstId, secondId) => {
+            try {
+              const [first, second] = await Promise.all([
+                api.get<ProblemView>(`/api/problems/${firstId}`),
+                api.get<ProblemView>(`/api/problems/${secondId}`),
+              ])
+              remember(first)
+              remember(second)
+              const next = insertAfter(refreshPreview(draft, first), firstId, second)
+              change(next)
+              syncSaved(next, [firstId])
+            } catch (e) {
+              fail(e)
+            }
           }}
           onClose={() => setEditing(null)}
         />

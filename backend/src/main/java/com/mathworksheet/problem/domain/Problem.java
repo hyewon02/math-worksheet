@@ -162,6 +162,13 @@ public class Problem {
     @Column(name = "explanation_source")
     private String explanationSource;
 
+    /** 짝지은 정답지 답의 정답 파일·파일 안 쪽(V12). 고치기 창에서 정답지 쪽을 보여 준다 */
+    @Column(name = "answer_file_id")
+    private Long answerFileId;
+
+    @Column(name = "answer_file_page")
+    private Integer answerFilePage;
+
     /** AI 본문 대조를 끝낸 때(V11). 있으면 다시 뽑혀도 부르지 않는다 */
     @Column(name = "body_checked_at")
     private LocalDateTime bodyCheckedAt;
@@ -729,6 +736,19 @@ public class Problem {
     /** 등록 때 한 번만 쓴다(정답지 원문) */
     public void setExplanationSource(String explanationSource) {
         this.explanationSource = explanationSource == null || explanationSource.isBlank() ? null : explanationSource;
+    }
+
+    public void setAnswerSource(Long fileId, Integer filePage) {
+        this.answerFileId = fileId;
+        this.answerFilePage = filePage;
+    }
+
+    public Long getAnswerFileId() {
+        return answerFileId;
+    }
+
+    public Integer getAnswerFilePage() {
+        return answerFilePage;
     }
 
     public LocalDateTime getBodyCheckedAt() {

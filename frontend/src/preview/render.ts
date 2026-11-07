@@ -175,11 +175,20 @@ function text(s: string): string {
   return escapeHtml(s.replace(/\\([<>*_\[\]#%&$])/g, '$1')).replace(/\n/g, ' ')
 }
 
+/**
+ * 화면 수식(KaTeX)이 모르는 명령. Word(Pandoc)는 그대로 그리므로 화면에서만 같은 모양으로 바꿔 그린다(본문은 그대로).
+ * 호 기호 \overparen: 11-07 비교 2차에서 화면에서만 깨진 것을 발견(65문제 182수식 중 이것뿐)
+ */
+export const KATEX_MACROS: Record<string, string> = {
+  '\\overparen': '\\overgroup{#1}',
+  '\\wideparen': '\\overgroup{#1}',
+}
+
 function math(tex: string, display: boolean, span: Span, o: RenderOptions): string {
   const failed = o.failedMath?.some((f) => f.trim() === tex.trim()) ?? false
   let rendered: string
   try {
-    rendered = katex.renderToString(tex, { displayMode: display, throwOnError: true, strict: 'ignore' })
+    rendered = katex.renderToString(tex, { displayMode: display, throwOnError: true, strict: 'ignore', macros: { ...KATEX_MACROS } })
   } catch {
     // KaTeX가 못 그리는 수식은 원문을 보여주고 표시한다
     return `<span class="math math-error" data-start="${span.start}" data-end="${span.start + span.text.length}" title="수식을 그릴 수 없습니다">${escapeHtml(tex)}</span>`

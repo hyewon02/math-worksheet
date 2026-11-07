@@ -176,6 +176,13 @@ ol.choices li .rendered p { margin: 0; }
 .mark-low-confidence { text-decoration: underline wavy var(--danger); text-underline-offset: 3px; }
 .choice-editor { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
 .math-field-host { border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 8px; margin: 8px 0; }
+.math-buttons { flex-wrap: wrap; gap: 4px; }
+.math-buttons button { min-width: 40px; padding: 4px 8px; font-size: 15px; }
+.source-tabs { gap: 6px; margin-bottom: 8px; }
+.answer-source { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px; margin-bottom: 8px; background: var(--surface); }
+.answer-shown { margin: 4px 0 8px; }
+.answer-shown .rendered .math, .clickable-math .math { cursor: pointer; }
+.answer-shown .rendered .math:hover, .clickable-math .math:hover { outline: 1px dashed var(--accent); border-radius: 3px; }
 
 /* 한글 윈도 글꼴은 백슬래시(\)를 원화 기호(₩)로 그린다. 수식 원문이 보이는 곳은 백슬래시를 제대로 그리는 글꼴을 먼저 쓴다 */
 .md-editor .cm-content, .choice-editor input {

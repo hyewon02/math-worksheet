@@ -99,7 +99,8 @@ public final class ProblemDtos {
                               AnswerStatus answerStatus, QualityStatus qualityStatus, List<String> qualityReasons, GroupView group, Integer groupOrder,
                               List<FigureView> figures, Long originProblemId, String explanationSummary, String rubric,
                               String difficulty, boolean essay, boolean simple, SourceKind sourceKind, SourceView source,
-                              Long bookId, Long unitId, Long typeId, String displayMarkdown) {
+                              Long bookId, Long unitId, Long typeId, String displayMarkdown,
+                              String explanationSource, SourceView answerSource) {
 
         public static ProblemView of(Problem p) {
             GroupView group = p.getGroup() == null ? null : new GroupView(p.getGroup().getId(),
@@ -113,7 +114,17 @@ public final class ProblemDtos {
                     group, p.getGroupOrder(),
                     p.getFigures().stream().map(f -> figure(f.getMarker(), f.getDisplayWidth(), f.getWidthCm())).toList(),
                     p.getOriginProblemId(), p.getExplanationSummary(), p.getRubric(), p.getDifficulty(), p.isEssay(),
-                    p.isSimple(), p.getSourceKind(), source(p), p.getBookId(), p.getUnitId(), p.getTypeId(), p.displayMarkdown());
+                    p.isSimple(), p.getSourceKind(), source(p), p.getBookId(), p.getUnitId(), p.getTypeId(), p.displayMarkdown(),
+                    p.getExplanationSource(), answerSource(p));
+        }
+
+        /** 정답지 그 쪽(정답 파일 안 쪽). 11-07 전에 등록한 책은 없다 */
+        private static SourceView answerSource(Problem p) {
+            if (p.getAnswerFileId() == null || p.getAnswerFilePage() == null) {
+                return null;
+            }
+            return new SourceView(p.getAnswerFileId(), p.getAnswerFilePage(), null,
+                    "/api/book-files/" + p.getAnswerFileId() + "/pages/" + p.getAnswerFilePage());
         }
 
         private static SourceView source(Problem p) {

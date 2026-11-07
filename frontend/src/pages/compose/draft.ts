@@ -125,6 +125,16 @@ export function refreshPreview(d: ComposeDraft, p: ProblemView): ComposeDraft {
   return { ...d, items: d.items.map((it) => (it.problemId === p.id ? { ...it, preview: p.bodyMarkdown, label: labelOf(p) } : it)) }
 }
 
+/** 문제 나누기의 뒤 문제를 앞 문제 바로 다음에 넣는다(이미 있으면 그대로) */
+export function insertAfter(d: ComposeDraft, afterProblemId: number, p: ProblemView): ComposeDraft {
+  if (contains(d, p.id)) return d
+  const at = d.items.findIndex((it) => it.problemId === afterProblemId)
+  const item: DraftItem = { problemId: p.id, space: 'NORMAL', label: labelOf(p), preview: p.bodyMarkdown, groupId: p.group?.id ?? null }
+  const items = [...d.items]
+  items.splice(at < 0 ? items.length : at + 1, 0, item)
+  return { ...d, items }
+}
+
 export function removeAt(d: ComposeDraft, index: number): ComposeDraft {
   return { ...d, items: d.items.filter((_, i) => i !== index) }
 }

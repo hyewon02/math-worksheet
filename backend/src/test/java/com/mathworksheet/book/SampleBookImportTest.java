@@ -102,6 +102,9 @@ class SampleBookImportTest {
         assertThat(saved.size()).isBetween(80, 90);
         assertThat(withAnswer).isGreaterThanOrEqualTo(50);
         assertThat(figures).isGreaterThan(50);
+        // 고치기 창의 정답지 쪽(11-07): 정답지 답과 짝지은 문제는 정답 파일 쪽 위치가 있다
+        long withAnswerPage = saved.stream().filter(p -> p.getAnswerFileId() != null && p.getAnswerFilePage() != null).count();
+        assertThat(withAnswerPage).isGreaterThanOrEqualTo(withAnswer);
 
         // 본문 불변(절대 원칙 1): 저장한 본문(그림 표시 제외)이 그 파일 변환 원문 줄을 이은 것의 연속된 일부
         StringBuilder source = new StringBuilder();

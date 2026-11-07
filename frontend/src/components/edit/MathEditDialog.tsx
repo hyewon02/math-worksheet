@@ -12,6 +12,24 @@ function hideKeyboard() {
   keyboard?.hide({ animate: false })
 }
 
+/** 자주 쓰는 수식 단추(11-07 사용자 의견: 분수 고치기가 어려움). #@는 고른 부분, #?는 빈칸 */
+export const MATH_BUTTONS: { label: string; latex: string; title: string }[] = [
+  { label: '분수', latex: String.raw`\frac{#@}{#?}`, title: '분수(고른 부분이 분자). 키보드 / 로도 됩니다' },
+  { label: 'x²', latex: '#@^{#?}', title: '제곱·지수' },
+  { label: '√', latex: String.raw`\sqrt{#@}`, title: '루트' },
+  { label: '°', latex: String.raw`^{\circ}`, title: '각도 기호' },
+  { label: '×', latex: String.raw`\times`, title: '곱하기' },
+  { label: '÷', latex: String.raw`\div`, title: '나누기' },
+  { label: 'π', latex: String.raw`\pi`, title: '원주율' },
+  { label: '∠', latex: String.raw`\angle`, title: '각' },
+  { label: '△', latex: String.raw`\triangle`, title: '삼각형' },
+  { label: 'AB̅', latex: String.raw`\overline{#@}`, title: '선분(글자 위 줄)' },
+  { label: 'AB⌒', latex: String.raw`\overparen{#@}`, title: '호(글자 위 둥근 표시)' },
+  { label: '□', latex: String.raw`\square`, title: '네모 빈칸' },
+  { label: '≤', latex: String.raw`\le`, title: '작거나 같다' },
+  { label: '≥', latex: String.raw`\ge`, title: '크거나 같다' },
+]
+
 interface Props {
   tex: string
   onSave: (tex: string) => void
@@ -28,6 +46,8 @@ export default function MathEditDialog({ tex, onSave, onClose }: Props) {
 
   useEffect(() => {
     const mf = new MathfieldElement()
+    // 호 기호: 화면 수식 편집기가 모르는 명령이라 같은 모양으로 보여 주고, 결과 글에는 원래 명령을 남긴다
+    mf.macros = { ...mf.macros, overparen: { args: 1, def: String.raw`\overgroup{#1}`, expand: false, captureSelection: false } }
     mf.value = tex
     mf.mathVirtualKeyboardPolicy = 'manual'
     mf.style.width = '100%'
@@ -61,9 +81,24 @@ export default function MathEditDialog({ tex, onSave, onClose }: Props) {
         }}
       >
         <h2>수식 고치기</h2>
+        <div className="row math-buttons">
+          {MATH_BUTTONS.map((b) => (
+            <button
+              key={b.label}
+              title={b.title}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                field.current?.insert(b.latex, { selectionMode: 'placeholder', focus: true })
+              }}
+            >
+              {b.label}
+            </button>
+          ))}
+        </div>
         <div ref={host} className="math-field-host" />
         <p className="help">
-          키보드 버튼(⌨)을 누르면 분수·루트·지수 버튼이 나옵니다. 다 고쳤으면 ‘적용’(Ctrl+Enter).
+          고칠 부분을 마우스로 고른 뒤 단추를 누르면 그 부분이 분수의 분자·루트 안 등으로 들어갑니다. 빈칸은 Tab으로 옮겨 다닙니다.
+          다 고쳤으면 ‘적용’(Ctrl+Enter).
         </p>
         <div className="row">
           <button className="primary" onClick={save}>

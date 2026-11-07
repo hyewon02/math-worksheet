@@ -15,6 +15,12 @@ describe('문제 미리보기', () => {
     expect(at(20)).toBe('80%')
   })
 
+  it('호 기호(\\overparen)도 화면에서 깨지지 않고 그린다', () => {
+    const html = renderMarkdown(String.raw`\(\overparen{\mathrm{AB}}\) 에 대한 중심각`)
+    expect(html).not.toContain('math-error')
+    expect(html).toContain('katex')
+  })
+
   it('표 칸의 \\% 표시는 글자만 보인다', () => {
     const d = dom(renderMarkdown('\\begin{tabular}{|l|l|}\n\\hline 식 세우기 & 40 \\% \\\\\n\\hline\n\\end{tabular}'))
     expect(d.querySelectorAll('td')[1].textContent).toBe('40 %')
