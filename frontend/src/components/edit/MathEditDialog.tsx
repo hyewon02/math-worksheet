@@ -46,13 +46,18 @@ export default function MathEditDialog({ tex, onSave, onClose }: Props) {
 
   useEffect(() => {
     const mf = new MathfieldElement()
-    // 호 기호: 화면 수식 편집기가 모르는 명령이라 같은 모양으로 보여 주고, 결과 글에는 원래 명령을 남긴다
-    mf.macros = { ...mf.macros, overparen: { args: 1, def: String.raw`\overgroup{#1}`, expand: false, captureSelection: false } }
-    mf.value = tex
     mf.mathVirtualKeyboardPolicy = 'manual'
     mf.style.width = '100%'
     mf.style.fontSize = '24px'
+    // 설정(macros)은 화면에 붙인 뒤에만 읽고 쓸 수 있다(붙이기 전에 읽으면 오류로 화면 전체가 멈춤, 11-07 캡처로 발견)
     host.current!.appendChild(mf)
+    // 호 기호: 화면 수식 편집기가 모르는 명령이라 같은 모양으로 보여 주고, 결과 글에는 원래 명령을 남긴다
+    try {
+      mf.macros = { ...mf.macros, overparen: { args: 1, def: String.raw`\overgroup{#1}`, expand: false, captureSelection: false } }
+    } catch {
+      // 호 기호를 못 그려도 수식 고치기는 계속 쓸 수 있게 한다
+    }
+    mf.value = tex
     field.current = mf
     setTimeout(() => mf.focus(), 0)
     return () => {
