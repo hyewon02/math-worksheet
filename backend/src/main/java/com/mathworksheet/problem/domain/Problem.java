@@ -480,6 +480,10 @@ public class Problem {
         second.classify(standardUnitId, typeId);
         second.setDifficulty(difficulty, difficultySource);
         second.essay = essay;
+        // 정답지 위치·풀이 원문도 넘겨 뒤 문제에서도 고치기 창의 '정답지'를 볼 수 있게(11-08 사용자 의견)
+        second.answerFileId = answerFileId;
+        second.answerFilePage = answerFilePage;
+        second.explanationSource = explanationSource;
         second.flag("나눈 문제: 정답과 형식을 확인해 주세요");
         return second;
     }

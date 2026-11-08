@@ -88,7 +88,8 @@ public final class ProblemDtos {
     public record ChoiceView(int number, String contentMarkdown, boolean imageType) {
     }
 
-    public record FigureView(String marker, String url, int displayWidth, Double widthCm) {
+    /** @param originalWidthCm 원래 인쇄 크기(되돌릴 수 있으면) */
+    public record FigureView(String marker, String url, int displayWidth, Double widthCm, Double originalWidthCm) {
     }
 
     public record GroupView(Long id, String stemMarkdown, List<FigureView> figures) {
@@ -105,14 +106,14 @@ public final class ProblemDtos {
         public static ProblemView of(Problem p) {
             GroupView group = p.getGroup() == null ? null : new GroupView(p.getGroup().getId(),
                     p.getGroup().getStemMarkdown(),
-                    p.getGroup().getFigures().stream().map(f -> figure(f.getMarker(), f.getDisplayWidth(), f.getWidthCm())).toList());
+                    p.getGroup().getFigures().stream().map(ProblemView::figure).toList());
             return new ProblemView(p.getId(), p.getVersion(), p.getType(), p.getTextbook(), p.getGrade(), p.getPage(),
                     p.getOriginalNumber(), p.getBodyMarkdown(),
                     p.getChoices().stream().map(c -> new ChoiceView(c.getNumber(), c.getContentMarkdown(), c.isImageType())).toList(),
                     p.getAnswer(), p.getAnswerStatus(),
                     p.getQualityStatus(), p.qualityReasonList(),
                     group, p.getGroupOrder(),
-                    p.getFigures().stream().map(f -> figure(f.getMarker(), f.getDisplayWidth(), f.getWidthCm())).toList(),
+                    p.getFigures().stream().map(ProblemView::figure).toList(),
                     p.getOriginProblemId(), p.getExplanationSummary(), p.getRubric(), p.getDifficulty(), p.isEssay(),
                     p.isSimple(), p.getSourceKind(), source(p), p.getBookId(), p.getUnitId(), p.getTypeId(), p.displayMarkdown(),
                     p.getExplanationSource(), answerSource(p));
@@ -134,8 +135,8 @@ public final class ProblemDtos {
                     .orElse(null);
         }
 
-        private static FigureView figure(String marker, int displayWidth, Double widthCm) {
-            return new FigureView(marker, "/api/figures/" + marker, displayWidth, widthCm);
+        private static FigureView figure(com.mathworksheet.problem.domain.Figure f) {
+            return new FigureView(f.getMarker(), "/api/figures/" + f.getMarker(), f.getDisplayWidth(), f.getWidthCm(), f.getOriginalWidthCm());
         }
     }
 }

@@ -42,6 +42,9 @@ public class FigureController {
     @PatchMapping("/{marker}")
     public FigureResult resize(@PathVariable Long id, @PathVariable String marker,
                                @Valid @RequestBody FigureChange request) {
+        if (Boolean.TRUE.equals(request.original())) {
+            return figures.restoreOriginal(id, request.version(), marker);
+        }
         if (request.displayWidth() == null) {
             throw ApiException.badRequest("그림 크기를 골라 주세요.");
         }

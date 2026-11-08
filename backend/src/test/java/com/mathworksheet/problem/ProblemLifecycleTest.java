@@ -161,6 +161,8 @@ class ProblemLifecycleTest {
     void 나누면_글자는_그대로_두_문제가_되고_뒤_문제는_정답을_비운_채_확인_필요가_된다() throws Exception {
         Problem p = problems.findAllById(ids).stream().filter(x -> x.getGroup() == null && x.getChoices().isEmpty()).findFirst().orElseThrow();
         p.flag(com.mathworksheet.problem.quality.ProblemChecks.MERGED);
+        p.setExplanationSource("(1) 풀이 원문");
+        p.setAnswerSource(null, 25);
         problems.flush();
         String body = p.getBodyMarkdown();
         int at = body.length() / 2;
@@ -177,6 +179,9 @@ class ProblemLifecycleTest {
         assertThat(second.getAnswer()).isNull();
         assertThat(second.getQualityStatus()).isEqualTo(QualityStatus.CHECK);
         assertThat(second.getPage()).isEqualTo(after.getPage());
+        // 뒤 문제도 고치기 창에서 정답지를 볼 수 있다(11-08)
+        assertThat(second.getExplanationSource()).isEqualTo("(1) 풀이 원문");
+        assertThat(second.getAnswerFilePage()).isEqualTo(25);
     }
 
     @Test

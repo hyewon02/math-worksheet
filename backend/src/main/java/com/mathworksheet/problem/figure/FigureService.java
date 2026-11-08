@@ -72,6 +72,14 @@ public class FigureService {
         return result(problem, figure);
     }
 
+    @Transactional
+    public FigureResult restoreOriginal(Long problemId, Long version, String marker) {
+        Problem problem = find(problemId, version);
+        Figure figure = owned(problem, marker);
+        figure.restoreOriginalSize();
+        return result(problem, figure);
+    }
+
     /** 그림 목록에서 뺀다. 본문의 [그림:…] 표시는 화면이 함께 지운다. 파일은 저장된 문제지를 위해 남긴다 */
     @Transactional
     public Long remove(Long problemId, Long version, String marker) {

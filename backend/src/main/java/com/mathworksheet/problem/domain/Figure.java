@@ -49,6 +49,10 @@ public class Figure {
     private Double widthCm;
 
     /** 처음 잘라내거나 올린 그림(손질 전). 비어 있으면 filePath가 처음 그림이다 */
+    /** 처음 인쇄 크기(V13). 선생님이 %로 바꿔도 남아 '원본 크기'로 되돌린다 */
+    @Column(name = "original_width_cm")
+    private Double originalWidthCm;
+
     @Column(name = "original_path", length = 500)
     private String originalPath;
 
@@ -90,6 +94,21 @@ public class Figure {
 
     public void printWidth(Double widthCm) {
         this.widthCm = widthCm;
+        if (originalWidthCm == null) {
+            this.originalWidthCm = widthCm;
+        }
+    }
+
+    /** 원래 인쇄 크기로 되돌린다. 처음 크기를 모르는 그림(선생님이 올린 그림 등)은 할 수 없다 */
+    public void restoreOriginalSize() {
+        if (originalWidthCm == null) {
+            throw com.mathworksheet.common.ApiException.badRequest("이 그림은 원본 크기를 모릅니다. 30~100% 중에서 골라 주세요.");
+        }
+        this.widthCm = originalWidthCm;
+    }
+
+    public Double getOriginalWidthCm() {
+        return originalWidthCm;
     }
 
     public Double getWidthCm() {

@@ -12,6 +12,8 @@ export interface ChoiceView {
 }
 
 export interface FigureView {
+  /** 원래 인쇄 크기(cm). 있으면 '원본 크기'로 되돌릴 수 있다 */
+  originalWidthCm?: number | null
   marker: string
   url: string
   displayWidth: number

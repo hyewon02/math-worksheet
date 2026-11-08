@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { api, ApiError } from '../../api/client'
-import type { EditResult, ProblemType, ProblemView } from '../../api/types'
+import type { EditResult, FigureView, ProblemType, ProblemView } from '../../api/types'
 import { nextSubMarker } from '../../pages/bank/bank'
 import { renderMarkdown } from '../../preview/render'
 import MarkdownEditor, { type EditorHandle, findMathAt } from './MarkdownEditor'
@@ -69,7 +69,33 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
     })
   }
 
-  const figures = useMemo(() => [...problem.figures, ...(problem.group?.figures ?? [])], [problem])
+  // 그림 크기는 단추를 누르면 바로 저장되므로 화면에서도 바로 바꿔 그린다
+  const [figs, setFigs] = useState<FigureView[]>(problem.figures)
+  const figures = useMemo(() => [...figs, ...(problem.group?.figures ?? [])], [figs, problem])
+
+  /** 그림 크기(11-08): 단 너비의 % 또는 원래 인쇄 크기. 서버에 바로 저장하고 시험지 화면에도 알린다 */
+  const resizeFigure = async (marker: string, size: number | 'original') => {
+    setError(null)
+    try {
+      const r = await api.patch<{ version: number }>(
+        `/api/problems/${problem.id}/figures/${marker}`,
+        size === 'original' ? { version, original: true } : { version, displayWidth: size },
+      )
+      setVersion(r.version)
+      setFigs((fs) =>
+        fs.map((f) =>
+          f.marker !== marker ? f : size === 'original' ? { ...f, widthCm: f.originalWidthCm ?? f.widthCm } : { ...f, displayWidth: size, widthCm: null },
+        ),
+      )
+      const fresh = await api.get<ProblemView>(`/api/problems/${problem.id}`)
+      onSaved({ problem: fresh, failedMath, warning: null })
+    } catch (e) {
+      const err = e as ApiError
+      setError(err.status === 409 ? '그 사이 다른 곳에서 이 문제를 고쳤습니다. 창을 닫고 다시 열어 주세요.' : err.message)
+    }
+  }
+  const sizeLabel = (f: FigureView) =>
+    f.widthCm != null ? `지금 ${f.widthCm.toFixed(1)}cm${f.originalWidthCm != null && Math.abs(f.widthCm - f.originalWidthCm) < 0.05 ? '(원본)' : ''}` : `지금 단 너비의 ${f.displayWidth}%`
   const render = (text: string) => ({
     __html: renderMarkdown(text, { figure: (m) => figures.find((f) => f.marker === m), failedMath }),
   })
@@ -224,6 +250,11 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
           </section>
 
           <section className="edit-form">
+            {problem.qualityReasons.length > 0 && <p className="warning-inline">확인 필요: {problem.qualityReasons.join(' · ')}</p>}
+            <div className="edit-box">
+            <div className="box-title">
+              고치는 곳 <span className="help">글자·정답을 여기서 고칩니다</span>
+            </div>
             <label className="row">
               문제 형식
               <select value={type} onChange={(e) => setType(e.target.value as ProblemType)}>
@@ -254,6 +285,39 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
               </button>
             </div>
             <MarkdownEditor ref={editor} value={body} onChange={setBody} minHeight={120} />
+
+            {figs.length > 0 && (
+              <div className="figure-sizes">
+                <strong>그림 크기</strong> <span className="help">누르면 바로 저장됩니다</span>
+                {figs.map((f, i) => (
+                  <div key={f.marker} className="row figure-size-row">
+                    <img src={f.url} alt={`그림 ${i + 1}`} />
+                    <span className="help grow">
+                      그림 {i + 1} · {sizeLabel(f)}
+                    </span>
+                    {[30, 50, 80, 100].map((w) => (
+                      <button
+                        key={w}
+                        className={f.widthCm == null && f.displayWidth === w ? 'active' : ''}
+                        disabled={saving}
+                        onClick={() => resizeFigure(f.marker, w)}
+                        title={`단 너비의 ${w}%`}
+                      >
+                        {w}%
+                      </button>
+                    ))}
+                    <button
+                      disabled={saving || f.originalWidthCm == null}
+                      className={f.originalWidthCm != null && f.widthCm != null && Math.abs(f.widthCm - f.originalWidthCm) < 0.05 ? 'active' : ''}
+                      onClick={() => resizeFigure(f.marker, 'original')}
+                      title={f.originalWidthCm != null ? `책에 인쇄된 크기 ${f.originalWidthCm.toFixed(1)}cm` : '원래 크기를 모르는 그림입니다'}
+                    >
+                      원본 크기
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {type === 'CHOICE' && (
               <div className="choice-editor">
@@ -353,9 +417,12 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
               </label>
             )}
 
-            <strong>
-              미리보기 <span className="help">수식을 누르면 수식 창으로 고칩니다</span>
-            </strong>
+            </div>
+
+            <div className="print-box">
+            <div className="box-title">
+              인쇄 미리보기 <span className="help">Word에 이렇게 나옵니다. 수식을 누르면 고칠 수 있습니다</span>
+            </div>
             <div className="sheet-column edit-preview">
               <div className="rendered clickable-math" onClick={(e) => editClickedMath(e, body, setBody)} dangerouslySetInnerHTML={render(body)} />
               {type === 'CHOICE' && (
@@ -375,8 +442,8 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
                 </div>
               )}
             </div>
+            </div>
 
-            {problem.qualityReasons.length > 0 && <p className="warning-inline">확인 필요: {problem.qualityReasons.join(' · ')}</p>}
             {message && <div className="warning-inline">{message}</div>}
             {error && <div className="error">{error}</div>}
             <div className="row">
