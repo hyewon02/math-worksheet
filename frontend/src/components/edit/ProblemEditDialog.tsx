@@ -143,6 +143,10 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
       return
     }
     const at = editor.current?.cursor() ?? 0
+    if (body.slice(0, at).trim() === '' || body.slice(at).trim() === '') {
+      setError('나눌 자리를 먼저 알려 주세요: 본문에서 뒤 문제가 시작하는 글자 바로 앞을 마우스로 누른 뒤 ‘여기서 나누기’를 누르세요.')
+      return
+    }
     if (!window.confirm('커서 자리에서 두 문제로 나눌까요? 뒤 문제는 정답이 비어 있어 확인 필요로 표시됩니다.')) return
     setSaving(true)
     try {
@@ -268,22 +272,30 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
 
             <div className="row">
               <strong className="grow">본문</strong>
-              <button onClick={() => editor.current?.insertAtCursor('□')} title="커서 자리에 네모 빈칸을 넣습니다">
+              <button onClick={() => editor.current?.insertAtCursor('□')} data-tip="본문에서 커서가 있는 자리에 네모 빈칸(□)을 넣습니다.">
                 □ 빈칸
               </button>
-              <button onClick={() => editor.current?.insertAtCursor(`\n${nextSubMarker(body)}`)} title="다음 줄에 다음 소문항 번호를 넣습니다">
+              <button onClick={() => editor.current?.insertAtCursor(`\n${nextSubMarker(body)}`)} data-tip="다음 줄에 다음 소문항 번호((1), (2) …)를 넣습니다.">
                 소문항
               </button>
-              <button onClick={() => editor.current?.insertAtCursor(TABLE_TEMPLATE)} title="표 틀을 넣습니다">
+              <button onClick={() => editor.current?.insertAtCursor(TABLE_TEMPLATE)} data-tip="커서 자리에 표 틀을 넣습니다. 넣은 뒤 '제목', '내용' 글자를 바꿔 쓰세요.">
                 표
               </button>
-              <button disabled={saving} onClick={split} title="합쳐진 두 문제를 커서 자리에서 나눕니다">
+              <button
+                disabled={saving}
+                onClick={split}
+                data-tip="두 문제가 하나로 붙어 있을 때 씁니다. ① 본문에서 뒤 문제가 시작하는 글자 바로 앞을 마우스로 누르고 ② 이 단추를 누르면, 그 자리에서 두 문제로 나뉩니다. 뒤 문제는 시험지의 바로 다음 번호로 들어갑니다."
+              >
                 여기서 나누기
               </button>
-              <button onClick={editBodyMath} title="커서가 수식 안에 있으면 그 수식을 고칩니다. 글을 고르고 누르면 그 글을 수식으로 바꿉니다(예: 깨진 분수)">
+              <button
+                onClick={editBodyMath}
+                data-tip="커서가 수식 안에 있으면 그 수식을 고칩니다. 깨진 글(예: 분수)을 마우스로 고른 뒤 누르면 그 글을 수식으로 바꿉니다. 아무것도 고르지 않으면 커서 자리에 새 수식을 넣습니다."
+              >
                 수식 고치기·넣기
               </button>
             </div>
+            <p className="help tip-hint">단추에 마우스를 올리면 무엇을 하는지 설명이 나옵니다.</p>
             <MarkdownEditor ref={editor} value={body} onChange={setBody} minHeight={120} />
 
             {figs.length > 0 && (
@@ -301,7 +313,7 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
                         className={f.widthCm == null && f.displayWidth === w ? 'active' : ''}
                         disabled={saving}
                         onClick={() => resizeFigure(f.marker, w)}
-                        title={`단 너비의 ${w}%`}
+                        data-tip={`단 너비의 ${w}%`}
                       >
                         {w}%
                       </button>
@@ -310,7 +322,7 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
                       disabled={saving || f.originalWidthCm == null}
                       className={f.originalWidthCm != null && f.widthCm != null && Math.abs(f.widthCm - f.originalWidthCm) < 0.05 ? 'active' : ''}
                       onClick={() => resizeFigure(f.marker, 'original')}
-                      title={f.originalWidthCm != null ? `책에 인쇄된 크기 ${f.originalWidthCm.toFixed(1)}cm` : '원래 크기를 모르는 그림입니다'}
+                      data-tip={f.originalWidthCm != null ? `책에 인쇄된 크기 ${f.originalWidthCm.toFixed(1)}cm` : '원래 크기를 모르는 그림입니다'}
                     >
                       원본 크기
                     </button>
@@ -331,7 +343,7 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
                       onChange={(e) => setChoices(choices.map((x, j) => (j === i ? e.target.value : x)))}
                     />
                     <button
-                      title="보기의 첫 수식을 고칩니다. 수식이 없으면 끝에 새 수식을 넣습니다"
+                      data-tip="보기의 첫 수식을 고칩니다. 수식이 없으면 끝에 새 수식을 넣습니다"
                       onClick={() => {
                         const at = findMathAt(c, c.indexOf('\\('))
                         const put = (tex: string) => (at ? c.slice(0, at.from) + `\\(${tex}\\)` + c.slice(at.to) : `${c}\\(${tex}\\)`)
@@ -376,7 +388,7 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
               )}
               {type !== 'CHOICE' && (
                 <button
-                  title="정답에 수식을 넣습니다. 칸에서 글을 고르고 누르면 그 글을 수식으로 바꿉니다"
+                  data-tip="정답에 수식을 넣습니다. 칸에서 글을 고르고 누르면 그 글을 수식으로 바꿉니다"
                   onClick={editAnswerMath}
                 >
                   수식 넣기
@@ -451,7 +463,7 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
                 {saving ? '저장 중…' : '저장'}
               </button>
               {problem.qualityStatus === 'CHECK' && (
-                <button className="primary" disabled={saving} onClick={() => save(true)} title="저장하고 확인 필요 표시를 지웁니다. 사유를 모두 확인했을 때 누르세요">
+                <button className="primary" disabled={saving} onClick={() => save(true)} data-tip="저장하고 확인 필요 표시를 지웁니다. 사유를 모두 확인했을 때 누르세요">
                   저장하고 이상 없음
                 </button>
               )}

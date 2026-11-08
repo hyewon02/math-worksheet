@@ -302,3 +302,14 @@ ol.choices li .rendered p { margin: 0; }
 .rep-table button { white-space: nowrap; }
 .section-title { font-weight: 700; font-size: 1.05em; border-bottom: 2px solid var(--ink); margin-bottom: 4px; padding-bottom: 2px; }
 .type-label { display: inline-block; border: 1px solid var(--line-strong); border-radius: 999px; padding: 0 8px; font-size: 0.85em; margin-bottom: 2px; }
+
+/* 바로 뜨는 설명 창(11-08 사용자 의견: 단추가 무엇을 하는지 처음 보면 모름). 고치기 창의 단추에 data-tip으로 단다 */
+.edit-dialog [data-tip] { position: relative; }
+.edit-dialog [data-tip]:hover::after {
+  content: attr(data-tip);
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 60;
+  width: max-content; max-width: 300px; white-space: normal; text-align: left;
+  background: #1f2a28; color: #fff; font-size: 13px; font-weight: 400; line-height: 1.5;
+  padding: 8px 10px; border-radius: 6px; box-shadow: var(--shadow-lift); pointer-events: none;
+}
+.tip-hint { margin: -4px 0 0; font-size: 12.5px; }
