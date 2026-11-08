@@ -8,6 +8,8 @@ import MathEditDialog from './MathEditDialog'
 import { answerForDisplay, textToTex } from './mathText'
 
 const CIRCLED = ['①', '②', '③', '④', '⑤']
+/** 단추 설명 창 너비(px) */
+const TIP_WIDTH = 300
 const TYPE_LABEL: Record<ProblemType, string> = { CHOICE: '객관식', SHORT: '단답형', ESSAY: '서술형' }
 
 interface Props {
@@ -101,6 +103,23 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
   })
 
   const [sourceTab, setSourceTab] = useState<'problem' | 'answer'>('problem')
+
+  /**
+   * 단추 설명 창(data-tip). 칸 안에 그리면 스크롤 칸 가장자리에서 잘려서(11-08 캡처) 화면 기준으로 띄우고
+   * 화면 밖으로 나가지 않게 안쪽으로 밀어 넣는다
+   */
+  const [tip, setTip] = useState<{ text: string; left: number; top: number } | null>(null)
+  const showTip = (e: React.MouseEvent) => {
+    const el = (e.target as HTMLElement).closest('[data-tip]') as HTMLElement | null
+    if (!el) {
+      setTip(null)
+      return
+    }
+    const r = el.getBoundingClientRect()
+    const width = Math.min(TIP_WIDTH, window.innerWidth - 16)
+    const left = Math.max(8, Math.min(r.left + r.width / 2 - width / 2, window.innerWidth - width - 8))
+    setTip({ text: el.dataset.tip ?? '', left, top: r.bottom + 6 })
+  }
 
   /** 미리보기에서 누른 수식을 수식 창으로 고친다(보이는 모양을 눌러 고치기). 위치는 렌더링이 남긴 원문 자리 */
   const editClickedMath = (e: React.MouseEvent, text: string, apply: (next: string) => void) => {
@@ -206,7 +225,19 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
 
   return (
     <div className="dialog-backdrop">
-      <div className="dialog edit-dialog" onKeyDown={(e) => e.key === 'Escape' && !math && onClose()}>
+      <div
+        className="dialog edit-dialog"
+        onKeyDown={(e) => e.key === 'Escape' && !math && onClose()}
+        onMouseOver={showTip}
+        onMouseLeave={() => setTip(null)}
+        onScroll={() => setTip(null)}
+        onClick={() => setTip(null)}
+      >
+        {tip && (
+          <div className="tip-pop" role="tooltip" style={{ left: tip.left, top: tip.top, width: Math.min(TIP_WIDTH, window.innerWidth - 16) }}>
+            {tip.text}
+          </div>
+        )}
         <div className="row">
           <h2 className="grow">문제 고치기</h2>
           <button onClick={onClose}>닫기</button>
