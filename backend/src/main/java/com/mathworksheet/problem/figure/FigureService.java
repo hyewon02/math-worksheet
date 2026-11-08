@@ -165,6 +165,8 @@ public class FigureService {
         if (!Objects.equals(p.getVersion(), version)) {
             throw ApiException.conflict();
         }
+        // 그림 올리기·크기·빼기는 모두 선생님 작업이다(책 다시 분석 막기에 쓴다)
+        p.markTeacherTouched();
         return p;
     }
 }

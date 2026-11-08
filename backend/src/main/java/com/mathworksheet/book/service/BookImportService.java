@@ -430,6 +430,59 @@ public class BookImportService {
         move(job, back, "다시 시도하는 중", 0);
     }
 
+    /** 다시 분석을 막는 이유(없으면 빈 목록) */
+    public record ReanalyzeBlock(long inWorksheets, long touched, long variants) {
+
+        public boolean blocked() {
+            return inWorksheets > 0 || touched > 0 || variants > 0;
+        }
+
+        public String message() {
+            List<String> why = new ArrayList<>();
+            if (inWorksheets > 0) {
+                why.add("문제지에 담긴 문제 " + inWorksheets + "개");
+            }
+            if (touched > 0) {
+                why.add("선생님이 고치거나 확인한 문제 " + touched + "개");
+            }
+            if (variants > 0) {
+                why.add("이 책 문제로 만든 변형 " + variants + "개");
+            }
+            return "다시 분석하면 이 책의 문제를 지우고 새로 만듭니다. " + String.join(", ", why)
+                    + "가 있어 선생님 작업이 사라지므로 다시 분석할 수 없습니다.";
+        }
+    }
+
+    /** 이 책의 원본 문제 중 다시 분석으로 사라지면 안 되는 것 */
+    @Transactional(readOnly = true)
+    public ReanalyzeBlock reanalyzeBlock(Long bookId) {
+        List<com.mathworksheet.problem.domain.Problem> originals = problems.findByBookIdAndOriginProblemIdIsNull(bookId);
+        List<Long> ids = originals.stream().map(com.mathworksheet.problem.domain.Problem::getId).toList();
+        if (ids.isEmpty()) {
+            return new ReanalyzeBlock(0, 0, 0);
+        }
+        long touched = originals.stream().filter(p -> p.getTeacherTouchedAt() != null).count();
+        return new ReanalyzeBlock(problems.countInWorksheets(ids), touched, problems.countByOriginProblemIdIn(ids));
+    }
+
+    /**
+     * 이미 등록한 책 다시 분석(6-2): 저장된 변환 결과(Mathpix 0원)로 문제 나누기·정답·그림·AI를 처음부터 다시 하고 유형 확인으로 간다.
+     * AI는 같은 요청이면 저장본을 다시 쓴다. 문제지에 담긴 문제, 선생님이 손댄 문제, 변형이 있으면 막는다(11-08 사용자 결정).
+     */
+    @Transactional
+    public void reanalyze(Long bookId) {
+        BookImport job = job(bookId);
+        if (job.getState() != ImportState.DONE && job.getState() != ImportState.TYPE_CHECK && job.getState() != ImportState.FAILED) {
+            throw ApiException.badRequest("등록이 끝난 책만 다시 분석할 수 있습니다(지금: " + job.getState() + ").");
+        }
+        ReanalyzeBlock block = reanalyzeBlock(bookId);
+        if (block.blocked()) {
+            throw ApiException.badRequest(block.message());
+        }
+        job.setAttempts(0);
+        move(job, ImportState.ANALYZE, "다시 분석을 기다리는 중", 0);
+    }
+
     /** 단원 쪽 전부 + 정답 쪽을 쪽마다 저장. 이미 있는 쪽은 건너뛴다(앱을 껐다 켜도 이어 감) */
     void convert(BookImport job) {
         Map<Long, SortedSet<Integer>> needed = new LinkedHashMap<>();

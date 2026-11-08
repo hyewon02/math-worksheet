@@ -1,4 +1,5 @@
 import katex from 'katex'
+import { isFigureLine, keepLineBreak } from './lineBreaks'
 
 /**
  * 문제 미리보기 렌더러(설계서 7장 "문제가 보이는 형태"). 원고 마크다운을 화면용 HTML로 그린다.
@@ -133,7 +134,7 @@ function pushPara(out: Block[], span: Span) {
 function renderBlock(b: Block, o: RenderOptions): string {
   switch (b.kind) {
     case 'para':
-      return `<p>${inline(b.span, o)}</p>`
+      return paragraph(b.span, o)
     case 'display':
       return `<div class="math-display">${math(b.tex, true, b.span, o)}</div>`
     case 'bogi':
@@ -148,6 +149,51 @@ function renderBlock(b: Block, o: RenderOptions): string {
     case 'pipeTable':
       return pipeTable(b.rows, o)
   }
+}
+
+/**
+ * 단락: 줄바꿈은 Word(Lua 필터)와 같은 규칙으로 살릴 것만 살리고 나머지는 띄어쓰기. 그림만 있는 줄은 따로 놓는다(6-2).
+ * 수식 안의 줄바꿈은 나누지 않는다(Pandoc도 수식을 한 덩어리로 읽는다)
+ */
+function paragraph(span: Span, o: RenderOptions): string {
+  const out: string[] = []
+  let cur = ''
+  let prev: string | null = null
+  const close = () => {
+    if (cur.trim() !== '') out.push(`<p>${cur}</p>`)
+    cur = ''
+    prev = null
+  }
+  for (const line of linesOutsideMath(span)) {
+    if (line.text.trim() === '') continue
+    if (isFigureLine(line.text)) {
+      close()
+      out.push(`<div class="figure-line">${inline(line, o)}</div>`)
+      continue
+    }
+    if (prev !== null) cur += keepLineBreak(prev, line.text) ? '<br>' : ' '
+    cur += inline(trim(line), o)
+    prev = line.text
+  }
+  close()
+  return out.join('')
+}
+
+/** 수식 \( \) 밖의 줄바꿈에서만 나눈 줄들(원문 위치 유지) */
+function linesOutsideMath(span: Span): Span[] {
+  const out: Span[] = []
+  let from = 0
+  let inMath = false
+  for (let k = 0; k < span.text.length; k++) {
+    if (span.text.startsWith('\\(', k)) inMath = true
+    else if (span.text.startsWith('\\)', k)) inMath = false
+    else if (span.text[k] === '\n' && !inMath) {
+      out.push(sub(span, from, k))
+      from = k + 1
+    }
+  }
+  out.push(sub(span, from, span.text.length))
+  return out
 }
 
 // ---------- 줄 안 ----------

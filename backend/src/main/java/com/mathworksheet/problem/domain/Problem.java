@@ -169,6 +169,10 @@ public class Problem {
     @Column(name = "answer_file_page")
     private Integer answerFilePage;
 
+    /** 선생님이 고치거나 확인한 때(V16). 책 다시 분석이 선생님 작업을 지우지 않게 막는다 */
+    @Column(name = "teacher_touched_at")
+    private LocalDateTime teacherTouchedAt;
+
     /** 정답이 그림인 문제(V14). 글 정답이 없으면 답지에 '그림으로 답하는 문제: 정답지 해설 참고' */
     @Column(name = "figure_answer", nullable = false)
     private boolean figureAnswer;
@@ -757,6 +761,15 @@ public class Problem {
 
     public Integer getAnswerFilePage() {
         return answerFilePage;
+    }
+
+    public LocalDateTime getTeacherTouchedAt() {
+        return teacherTouchedAt;
+    }
+
+    /** 선생님 작업(고치기·정답·이상 없음·제외·다시 쓰기·나누기·그림)에서 부른다 */
+    public void markTeacherTouched() {
+        this.teacherTouchedAt = LocalDateTime.now().withNano(0);
     }
 
     public boolean isFigureAnswer() {

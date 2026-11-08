@@ -26,11 +26,12 @@ describe('문제 미리보기', () => {
     expect(d.querySelectorAll('td')[1].textContent).toBe('40 %')
   })
 
-  it('빈 줄로 단락을 나누고 단락 안 줄바꿈은 띄어쓰기로 보인다', () => {
-    const d = dom(renderMarkdown('첫 줄\n이어지는 줄\n\n다음 단락'))
+  it('빈 줄로 단락을 나누고 문장 중간에서 끊긴 줄바꿈은 띄어쓰기로 보인다', () => {
+    // 짧은 이름 줄("첫 줄")·문장 끝 뒤의 줄바꿈은 Word처럼 살린다(lineBreaks.test.ts). 여기서는 문장 중간 끊김
+    const d = dom(renderMarkdown('첫 줄에 있는 글이\n이어지는 줄\n\n다음 단락'))
     const ps = d.querySelectorAll('p')
     expect(ps).toHaveLength(2)
-    expect(ps[0].textContent).toBe('첫 줄 이어지는 줄')
+    expect(ps[0].textContent).toBe('첫 줄에 있는 글이 이어지는 줄')
   })
 
   it('수식마다 원문 위치를 남겨 클릭한 수식을 찾을 수 있다', () => {

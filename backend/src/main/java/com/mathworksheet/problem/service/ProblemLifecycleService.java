@@ -142,6 +142,8 @@ public class ProblemLifecycleService {
         copy.edit(copy.getType(), rename(copy.getBodyMarkdown(), renamed), List.of(), copy.getPage());
         p.edit(p.getType(), first.strip(), choices, p.getPage(), p.hasImageChoices());
         p.resolve(com.mathworksheet.problem.quality.ProblemChecks.MERGED);
+        p.markTeacherTouched();
+        copy.markTeacherTouched();
         problems.flush();
         log.info("문제 {} 나눔 → 새 문제 {}", id, copy.getId());
         return copy.getId();
@@ -184,18 +186,24 @@ public class ProblemLifecycleService {
     /** 제외: 시험지에 쓰지 않는다. 지우지 않으므로 담긴 문제지·변형 문제의 원본 연결이 그대로 남는다 */
     @Transactional
     public void exclude(Long id) {
-        find(id).exclude();
+        Problem p = find(id);
+        p.exclude();
+        p.markTeacherTouched();
     }
 
     @Transactional
     public void reuse(Long id) {
-        find(id).reuse();
+        Problem p = find(id);
+        p.reuse();
+        p.markTeacherTouched();
     }
 
     /** "이상 없음": 확인 필요 표시를 없앤다 */
     @Transactional
     public void markNormal(Long id) {
-        find(id).markNormal();
+        Problem p = find(id);
+        p.markNormal();
+        p.markTeacherTouched();
     }
 
     private Problem find(Long id) {

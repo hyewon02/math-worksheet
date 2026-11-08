@@ -97,6 +97,7 @@ public class ProblemService {
         } else {
             problem.enterAnswer(request.answer());
         }
+        problem.markTeacherTouched();
         problems.flush();
         return ProblemView.of(problem);
     }

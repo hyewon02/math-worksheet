@@ -170,6 +170,13 @@ public class BookController {
         return query.detail(id);
     }
 
+    /** 이미 등록한 책 다시 분석(6-2). 막히면 이유를 400으로 알린다 */
+    @PostMapping("/books/{id}/reanalyze")
+    public BookDetail reanalyze(@PathVariable Long id) {
+        service.reanalyze(id);
+        return query.detail(id);
+    }
+
     @GetMapping("/standard-units")
     public List<StandardUnitView> standardUnits(@RequestParam int grade) {
         return query.standardUnits(grade);

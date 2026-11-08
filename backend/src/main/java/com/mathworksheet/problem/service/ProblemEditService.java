@@ -60,6 +60,7 @@ public class ProblemEditService {
         boolean contentChanged = p.edit(request.type(), request.bodyMarkdown(), choices, p.getPage(),
                 choices.equals(p.getChoices().stream().map(c -> c.getContentMarkdown()).toList()) && p.hasImageChoices());
         p.markEssay(request.type() == ProblemType.ESSAY);
+        p.markTeacherTouched();
 
         if (request.answerLater()) {
             p.answerLater();

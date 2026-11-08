@@ -91,6 +91,25 @@ export default function BookPage() {
           등록을 마쳤습니다. {b.detail} <Link className="button primary" to={`/bank?book=${b.id}`}>이 책의 문제 고르기</Link>
         </div>
       )}
+      {b.state === 'DONE' && (
+        <section className="card reanalyze">
+          <h2>다시 분석</h2>
+          <p className="help">
+            프로그램이 고쳐진 뒤(문제 나누기·정답 찾기·빈칸 등) 이 책에도 새 규칙을 적용합니다. 저장해 둔 글자 읽기 결과를 다시 쓰므로 글자
+            읽기 비용은 들지 않습니다. AI 분류는 다시 하므로 문제 100개에 약 40원이 듭니다. 이 책의 문제를 지우고 새로 만들기 때문에, 문제지에
+            담았거나 선생님이 고친 문제가 있으면 할 수 없습니다.
+          </p>
+          <button
+            onClick={() => {
+              if (window.confirm('이 책의 문제를 지우고 처음부터 다시 나눕니다. 끝나면 대표 유형 확인부터 다시 합니다. 다시 분석할까요?')) {
+                act(() => api.post<BookDetail>(`/api/books/${b.id}/reanalyze`))
+              }
+            }}
+          >
+            다시 분석
+          </button>
+        </section>
+      )}
       {(b.state === 'TYPE_CHECK' || b.state === 'DONE') && <CheckList detail={detail} />}
     </div>
   )
