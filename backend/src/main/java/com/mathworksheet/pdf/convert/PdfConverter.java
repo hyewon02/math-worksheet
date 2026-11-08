@@ -16,6 +16,11 @@ public interface PdfConverter {
      */
     Result convert(Path pdf, SortedSet<Integer> pages);
 
+    /** 돈이 드는 실제 변환인지(재생은 false). 사용 요금 기록에 쓴다 */
+    default boolean billed() {
+        return true;
+    }
+
     /**
      * @param mmd       Mathpix Markdown 원문(참고용. 그림 링크가 들어 있어 앱 데이터로는 쓰지 않는다)
      * @param status    마지막 상태 응답 원문

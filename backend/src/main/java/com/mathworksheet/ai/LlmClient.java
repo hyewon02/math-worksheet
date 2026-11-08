@@ -56,4 +56,9 @@ public interface LlmClient {
     }
 
     Response call(Request request);
+
+    /** 실제 AI 회사를 부르는 구현이라 키가 있어야 하는지(가짜·재생 구현은 false) */
+    default boolean needsKey() {
+        return false;
+    }
 }

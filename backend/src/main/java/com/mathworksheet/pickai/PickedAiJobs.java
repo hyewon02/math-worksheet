@@ -77,7 +77,7 @@ public class PickedAiJobs {
             throw ApiException.badRequest("한 번에 " + MAX_PROBLEMS + "문제까지 확인할 수 있습니다.");
         }
         List<Long> todo = service.pending(problemIds).stream().filter(id -> !running.contains(id)).toList();
-        boolean ai = !(llm instanceof ClaudeLlmClient) || credentials.get().isPresent();
+        boolean ai = !llm.needsKey() || credentials.get().isPresent();
         Job job = new Job(UUID.randomUUID().toString().substring(0, 8), todo);
         jobs.put(job.id, job);
         while (jobs.size() > KEEP_JOBS) {

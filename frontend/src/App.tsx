@@ -7,6 +7,7 @@ const ComposePage = lazy(() => import('./pages/compose/ComposePage'))
 const BooksPage = lazy(() => import('./pages/books/BooksPage'))
 const BookPage = lazy(() => import('./pages/books/BookPage'))
 const SettingsPage = lazy(() => import('./pages/settings/SettingsPage'))
+const CostsPage = lazy(() => import('./pages/usage/CostsPage'))
 
 // v2(설계서 7장): 책 등록·책 상세는 3단계, 시험지 만들기·미리보기는 4단계에서 만든다. 휴지통은 없고 문제은행의 "제외"·"다시 쓰기"로 바뀌었다.
 const screens = [
@@ -14,12 +15,14 @@ const screens = [
   { path: '/bank', title: '문제은행' },
   { path: '/compose', title: '문제지 만들기' },
   { path: '/worksheets', title: '저장된 문제지' },
+  { path: '/costs', title: '사용 요금' },
   { path: '/settings', title: '설정' },
 ]
 
 const built: Record<string, React.ReactNode> = {
   '/books': <BooksPage />,
   '/settings': <SettingsPage />,
+  '/costs': <CostsPage />,
   '/bank': <BankPage />,
   '/compose': <ComposePage />,
   '/worksheets': <WorksheetsPage />,

@@ -96,7 +96,7 @@ public class VariantJobs {
     }
 
     private void run(Job job, Set<Long> exclude) {
-        boolean ai = !(llm instanceof ClaudeLlmClient) || credentials.get().isPresent();
+        boolean ai = !llm.needsKey() || credentials.get().isPresent();
         // 비용 상한: 새로 만들 개수에 맞추되 설정값보다 작아지지 않게
         double cap = Math.max(properties.llm().maxDollarsPerVariantRun(), job.total * DOLLARS_PER_VARIANT);
         CachedLlmClient.Budget budget = new CachedLlmClient.Budget(job.total * 20, cap);

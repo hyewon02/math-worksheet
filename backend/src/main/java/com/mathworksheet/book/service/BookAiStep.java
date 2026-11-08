@@ -80,7 +80,7 @@ public class BookAiStep {
 
     /** AI를 쓸 수 있는가(키가 있음). 테스트의 가짜 LLM은 항상 쓸 수 있다 */
     public boolean available() {
-        return !(llm instanceof com.mathworksheet.ai.ClaudeLlmClient) || credentials.get().isPresent();
+        return !llm.needsKey() || credentials.get().isPresent();
     }
 
     public Outcome process(Book book, List<BookAnalyzer.Analyzed> analyzed) {

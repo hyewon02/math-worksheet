@@ -44,12 +44,21 @@ class MathpixPdfConverterTest {
     final MathpixCredentials key = new MathpixCredentials("test-id", "test-key-0000");
     Path pdf;
 
-    static final String LINES = "{\"pages\":[{\"page\":5,\"page_width\":2067,\"page_height\":2658,\"lines\":[{\"type\":\"text\",\"text\":\"01\"}]},"
-            + "{\"page\":6,\"page_width\":2067,\"page_height\":2658,\"lines\":[]}]}";
+    /** 고른 쪽만 묶은 PDF를 보내므로 Mathpix는 1쪽부터 센다 */
+    static final String LINES = "{\"pages\":[{\"page\":1,\"page_width\":2067,\"page_height\":2658,\"lines\":[{\"type\":\"text\",\"text\":\"01\"}]},"
+            + "{\"page\":2,\"page_width\":2067,\"page_height\":2658,\"lines\":[]}]}";
+    volatile int deleteFailures;
 
     @BeforeEach
     void setUp() throws IOException {
-        pdf = Files.write(dir.resolve("교과서.pdf"), "%PDF-1.4 test".getBytes(StandardCharsets.US_ASCII));
+        // 8쪽짜리 진짜 PDF. 쪽마다 너비를 달리해(100+쪽) 어느 쪽이 묶였는지 알 수 있게 한다
+        pdf = dir.resolve("교과서.pdf");
+        try (org.apache.pdfbox.pdmodel.PDDocument doc = new org.apache.pdfbox.pdmodel.PDDocument()) {
+            for (int i = 1; i <= 8; i++) {
+                doc.addPage(new org.apache.pdfbox.pdmodel.PDPage(new org.apache.pdfbox.pdmodel.common.PDRectangle(100 + i, 200)));
+            }
+            doc.save(pdf.toFile());
+        }
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/v3/pdf", this::handle);
         server.start();
@@ -67,6 +76,10 @@ class MathpixPdfConverterTest {
             status = submitStatus;
         } else if (ex.getRequestMethod().equals("DELETE")) {
             body = "{}";
+            if (deleteFailures > 0) {
+                deleteFailures--;
+                status = 500;
+            }
         } else if (path.endsWith(".lines.json")) {
             body = LINES;
         } else if (path.endsWith(".mmd")) {
@@ -93,18 +106,41 @@ class MathpixPdfConverterTest {
     }
 
     @Test
-    void 지정한_쪽만_보내고_완료될_때까지_기다린_뒤_쪽별_원문을_받고_서버_결과를_지운다() {
+    void 지정한_쪽만_묶어_보내고_완료될_때까지_기다린_뒤_원래_쪽_번호로_원문을_받고_서버_결과를_지운다() {
         PdfConverter.Result r = converter(Optional.of(key)).convert(pdf, PageSet.parse("5-6"));
 
-        assertThat(submittedBody).contains("\"page_ranges\":\"5-6\"").contains("\"improve_mathpix\":false")
+        // 파일 전체가 아니라 고른 2쪽만 묶은 PDF를 보내므로 쪽 범위는 1-2
+        assertThat(submittedBody).contains("\"page_ranges\":\"1-2\"").contains("\"improve_mathpix\":false")
                 .contains("filename=\"input.pdf\"");
         assertThat(r.pages()).containsOnlyKeys(5, 6);
-        assertThat(r.pages().get(5)).contains("\"01\"");
+        assertThat(r.pages().get(5)).contains("\"01\"").contains("\"page\":5");
+        assertThat(r.pages().get(6)).contains("\"page\":6");
         assertThat(r.requested()).isEqualTo(2);
         assertThat(r.mmd()).isEqualTo("\\section*{01}");
         assertThat(polls.get()).isEqualTo(2);
         assertThat(requests.getLast()).isEqualTo("DELETE /v3/pdf/abc");
         assertThat(appKeys).containsOnly("test-key-0000");
+    }
+
+    @Test
+    void 보낼_PDF에는_고른_쪽만_차례로_들어간다() throws IOException {
+        byte[] subset = MathpixPdfConverter.subset(pdf, List.of(3, 7));
+
+        try (org.apache.pdfbox.pdmodel.PDDocument doc = org.apache.pdfbox.Loader.loadPDF(subset)) {
+            assertThat(doc.getNumberOfPages()).isEqualTo(2);
+            assertThat(doc.getPage(0).getMediaBox().getWidth()).isEqualTo(103f);
+            assertThat(doc.getPage(1).getMediaBox().getWidth()).isEqualTo(107f);
+        }
+        assertThatThrownBy(() -> MathpixPdfConverter.subset(pdf, List.of(9))).hasMessageContaining("9쪽이 없습니다");
+    }
+
+    @Test
+    void 서버_결과_지우기가_잠깐_실패하면_다시_한다() {
+        deleteFailures = 2;
+
+        converter(Optional.of(key)).convert(pdf, PageSet.parse("5-6"));
+
+        assertThat(requests.stream().filter(r -> r.startsWith("DELETE"))).hasSize(3);
     }
 
     @Test

@@ -7,7 +7,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.LinkedHashMap;
@@ -86,14 +85,28 @@ public class MathpixPdfConverter implements PdfConverter {
     public Result convert(Path pdf, SortedSet<Integer> pages) {
         MathpixCredentials key = credentials.get().orElseThrow(() ->
                 OcrException.keyProblem("Mathpix 키가 설정되지 않았습니다. 설정 화면에서 키를 입력해 주세요."));
-        String id = submitWithRetry(key, pdf, pages);
+        // 필요한 쪽만 새 PDF로 묶어 보낸다(설계서 10장, 6-1). 전에는 파일 전체를 올리고 쪽 범위만 지정했다
+        List<Integer> order = new java.util.ArrayList<>(pages);
+        byte[] subset = subset(pdf, order);
+        SortedSet<Integer> sent = new java.util.TreeSet<>();
+        for (int i = 1; i <= order.size(); i++) {
+            sent.add(i);
+        }
+        String id = submitWithRetry(key, subset, sent);
         try {
             JsonNode status = waitUntilDone(key, id);
             String lines = get(key, id + ".lines.json");
             String mmd = get(key, id + ".mmd");
             Map<Integer, String> byPage = new LinkedHashMap<>();
             for (JsonNode page : read(lines, "줄 데이터").path("pages")) {
-                byPage.put(page.path("page").asInt(), page.toString());
+                int local = page.path("page").asInt();
+                if (local < 1 || local > order.size()) {
+                    throw new OcrException("Mathpix가 보내지 않은 쪽(" + local + ")을 돌려주었습니다.", false, null);
+                }
+                // 쪽 번호만 원래 파일 기준으로 바꾼다. 글자·좌표는 받은 그대로다(절대 원칙 1)
+                int original = order.get(local - 1);
+                ((com.fasterxml.jackson.databind.node.ObjectNode) page).put("page", original);
+                byPage.put(original, page.toString());
             }
             return new Result(byPage, mmd, status.toString(), status.path("num_pages").asInt(byPage.size()));
         } finally {
@@ -101,7 +114,25 @@ public class MathpixPdfConverter implements PdfConverter {
         }
     }
 
-    private String submitWithRetry(MathpixCredentials key, Path pdf, SortedSet<Integer> pages) {
+    /** 원래 PDF에서 고른 쪽만 차례로 담은 새 PDF(메모리에서만 만들고 디스크에 남기지 않는다) */
+    static byte[] subset(Path pdf, List<Integer> pages) {
+        try (org.apache.pdfbox.pdmodel.PDDocument doc = org.apache.pdfbox.Loader.loadPDF(pdf.toFile());
+             org.apache.pdfbox.pdmodel.PDDocument out = new org.apache.pdfbox.pdmodel.PDDocument()) {
+            for (int p : pages) {
+                if (p < 1 || p > doc.getNumberOfPages()) {
+                    throw new OcrException("PDF에 " + p + "쪽이 없습니다(전체 " + doc.getNumberOfPages() + "쪽).", false, null);
+                }
+                out.importPage(doc.getPage(p - 1));
+            }
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            out.save(bytes);
+            return bytes.toByteArray();
+        } catch (IOException e) {
+            throw new OcrException("PDF를 읽을 수 없습니다: " + pdf.getFileName(), false, e);
+        }
+    }
+
+    private String submitWithRetry(MathpixCredentials key, byte[] pdf, SortedSet<Integer> pages) {
         OcrException last = null;
         for (int attempt = 1; attempt <= MAX_SUBMIT_ATTEMPTS; attempt++) {
             try {
@@ -117,13 +148,13 @@ public class MathpixPdfConverter implements PdfConverter {
         throw last;
     }
 
-    String submit(MathpixCredentials key, Path pdf, SortedSet<Integer> pages) {
+    String submit(MathpixCredentials key, byte[] pdf, SortedSet<Integer> pages) {
         String boundary = "----mathworksheet-" + UUID.randomUUID();
         byte[] body;
         try {
             body = multipart(boundary, pdf, pages);
         } catch (IOException e) {
-            throw new OcrException("PDF를 읽을 수 없습니다: " + pdf.getFileName(), false, e);
+            throw new OcrException("보낼 PDF를 만들 수 없습니다.", false, e);
         }
         HttpRequest request = HttpRequest.newBuilder(base)
                 .timeout(Duration.ofMinutes(5))
@@ -183,22 +214,39 @@ public class MathpixPdfConverter implements PdfConverter {
         return response.body();
     }
 
-    /** 결과를 받은 뒤 Mathpix 서버의 사본을 지운다(보관 최소화, 설계서 10장). 실패해도 변환 결과는 쓴다 */
+    static final int MAX_DELETE_ATTEMPTS = 3;
+
+    /**
+     * 결과를 받은 뒤 Mathpix 서버의 사본을 지운다(보관 최소화, 설계서 10장). 잠깐 실패하면 3번까지 다시 한다(6-1).
+     * 끝내 실패해도 변환 결과는 쓰고, 기록만 남긴다
+     */
     private void delete(MathpixCredentials key, String id) {
-        try {
-            HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/" + id))
-                    .timeout(Duration.ofSeconds(30))
-                    .header("app_id", key.appId())
-                    .header("app_key", key.appKey())
-                    .DELETE().build();
-            int code = http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
-            if (code != 200) {
-                log.warn("Mathpix 서버 결과 삭제 실패(HTTP {}): {}", code, id);
+        for (int attempt = 1; attempt <= MAX_DELETE_ATTEMPTS; attempt++) {
+            try {
+                HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/" + id))
+                        .timeout(Duration.ofSeconds(30))
+                        .header("app_id", key.appId())
+                        .header("app_key", key.appKey())
+                        .DELETE().build();
+                int code = http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+                if (code == 200 || code == 404) {
+                    return;
+                }
+                log.warn("Mathpix 서버 결과 삭제 실패(HTTP {}, {}번째): {}", code, attempt, id);
+            } catch (IOException e) {
+                log.warn("Mathpix 서버 결과 삭제 실패({}번째): {}", attempt, id);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
             }
-        } catch (IOException e) {
-            log.warn("Mathpix 서버 결과 삭제 실패: {}", id);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+            if (attempt < MAX_DELETE_ATTEMPTS) {
+                try {
+                    sleeper.sleep(Duration.ofSeconds(2L * attempt));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
         }
     }
 
@@ -253,13 +301,13 @@ public class MathpixPdfConverter implements PdfConverter {
         }
     }
 
-    private byte[] multipart(String boundary, Path pdf, SortedSet<Integer> pages) throws IOException {
+    private byte[] multipart(String boundary, byte[] pdf, SortedSet<Integer> pages) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         // 파일 이름은 Mathpix가 쓰지 않는다. 한글 이름이 헤더를 깨지 않게 고정한다
         write(out, "--" + boundary + "\r\n"
                 + "Content-Disposition: form-data; name=\"file\"; filename=\"input.pdf\"\r\n"
                 + "Content-Type: application/pdf\r\n\r\n");
-        out.write(Files.readAllBytes(pdf));
+        out.write(pdf);
         write(out, "\r\n--" + boundary + "\r\n"
                 + "Content-Disposition: form-data; name=\"options_json\"\r\n\r\n"
                 + JSON.writeValueAsString(options(pages))

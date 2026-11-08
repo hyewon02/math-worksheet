@@ -19,7 +19,8 @@ public class LlmConfig {
     }
 
     @Bean
-    public LlmClient llmClient(LlmCredentialsProvider credentials) {
-        return ClaudeLlmClient.create(credentials);
+    public LlmClient llmClient(LlmCredentialsProvider credentials, com.mathworksheet.usage.CostLog costs) {
+        // 실제 호출마다 사용 요금을 기록한다(사용 요금 화면, 11-08)
+        return new RecordingLlmClient(ClaudeLlmClient.create(credentials), costs);
     }
 }

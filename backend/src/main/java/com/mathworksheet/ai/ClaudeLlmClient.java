@@ -100,6 +100,11 @@ public class ClaudeLlmClient implements LlmClient {
     }
 
     @Override
+    public boolean needsKey() {
+        return true;
+    }
+
+    @Override
     public Response call(Request r) {
         String apiKey = key.get().orElseThrow(() -> new LlmException(
                 "LLM 키가 없습니다. 설정 화면이나 application-local.yml(app.llm.api-key)에 넣어 주세요."));

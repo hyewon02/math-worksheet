@@ -102,13 +102,16 @@ public class BookImportService {
     private final ImportProgress progress;
     private final com.mathworksheet.problem.repository.ProblemRepository problems;
     private final com.mathworksheet.book.repository.SolvingTypeRepository types;
+    private final com.mathworksheet.usage.CostLog costLog;
 
     public BookImportService(BookRepository books, BookFileRepository files, BookPageRepository pages, UnitRepository units,
                              UnitRangeRepository ranges, SectionRepository sections, PdfConversionRepository conversions,
                              PublisherRepository publishers, BookImportRepository imports, PdfConverter converter,
                              AppPaths paths, AppProperties properties, BookPages bookPages, BookAnalyzer analyzer,
                              BookAiStep aiStep, com.mathworksheet.problem.repository.ProblemRepository problems,
-                             com.mathworksheet.book.repository.SolvingTypeRepository types, ImportProgress progress) {
+                             com.mathworksheet.book.repository.SolvingTypeRepository types, ImportProgress progress,
+                             com.mathworksheet.usage.CostLog costLog) {
+        this.costLog = costLog;
         this.books = books;
         this.files = files;
         this.pages = pages;
@@ -454,6 +457,9 @@ public class BookImportService {
             }
             job.setDetail("변환 중: " + file.getOriginalName() + " " + missing.size() + "쪽");
             PdfConverter.Result result = converter.convert(bookPages.pdf(file), missing);
+            if (converter.billed()) {
+                costLog.mathpix(result.requested());
+            }
             for (int p : missing) {
                 String page = result.pages().get(p);
                 if (page == null) {

@@ -16,6 +16,11 @@ public class ReplayPdfConverter implements PdfConverter {
     }
 
     @Override
+    public boolean billed() {
+        return false;
+    }
+
+    @Override
     public Result convert(Path pdf, SortedSet<Integer> pages) {
         return new Result(cache.get(pdf, pages, 0, null).pages(), "", "replay", pages.size());
     }

@@ -310,3 +310,12 @@ ol.choices li .rendered p { margin: 0; }
   padding: 8px 10px; border-radius: 6px; box-shadow: var(--shadow-lift);
 }
 .tip-hint { margin: -4px 0 0; font-size: 12.5px; }
+
+/* 사용 요금(11-08) */
+.cost-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
+.cost-card .cost-big { font-size: 28px; font-weight: 700; color: var(--accent); margin: 4px 0; }
+.cost-table { width: 100%; border-collapse: collapse; }
+.cost-table th, .cost-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.cost-table td.num, .cost-table th:not(:first-child) { text-align: right; }
+.cost-table td:nth-child(2):not(.num), .cost-table th.left { text-align: left; }
+@media (max-width: 700px) { .cost-cards { grid-template-columns: 1fr; } }
