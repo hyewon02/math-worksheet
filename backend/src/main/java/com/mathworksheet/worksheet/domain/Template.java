@@ -70,6 +70,15 @@ public class Template {
         return t;
     }
 
+    /** 선생님이 올린 형식(6-3). 배치 값(단 수·풀이 공간 등)은 고른 내장 형식에서 가져온다 */
+    public static Template uploaded(String filePath, FormatSettings settings) {
+        Template t = new Template();
+        t.filePath = filePath;
+        t.builtIn = false;
+        t.apply(settings);
+        return t;
+    }
+
     /** 내장 형식은 앱이 업데이트될 때마다 설정 파일 값으로 다시 맞춘다 */
     public void apply(FormatSettings settings) {
         this.name = settings.name();

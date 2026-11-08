@@ -58,8 +58,11 @@ public class VariantJobs {
     private final AppProperties properties;
     private final Map<String, Job> jobs = new LinkedHashMap<>();
 
+    private final com.mathworksheet.usage.MonthLimit monthLimit;
+
     public VariantJobs(VariantService service, LlmClient llm, LlmCredentialsProvider credentials, AppPaths paths,
-                       AppProperties properties) {
+                       AppProperties properties, com.mathworksheet.usage.MonthLimit monthLimit) {
+        this.monthLimit = monthLimit;
         this.service = service;
         this.llm = llm;
         this.credentials = credentials;
@@ -72,6 +75,7 @@ public class VariantJobs {
         if (items.isEmpty()) {
             throw ApiException.badRequest("변형할 문제를 골라 주세요.");
         }
+        monthLimit.check();
         int total = items.stream().mapToInt(Item::count).sum();
         if (total < 1 || total > 100) {
             throw ApiException.badRequest("변형 문항 수는 1~100개로 정해 주세요.");

@@ -356,7 +356,7 @@ export default function ComposePage() {
         </div>
       )}
       {aiJob && aiCheckLine(aiJob) && (
-        <div className={aiJob.state === 'NO_KEY' || aiJob.stoppedBy ? 'warning' : 'notice'} role="status">
+        <div className={aiJob.state === 'NO_KEY' || aiJob.state === 'LIMIT' || aiJob.stoppedBy ? 'warning' : 'notice'} role="status">
           {aiRunning && <progress max={aiJob.total} value={aiJob.done} />} {aiCheckLine(aiJob)}
         </div>
       )}

@@ -217,7 +217,7 @@ export interface Representative {
 /** 뽑힌 문제 AI 확인(해설 요약·독립 풀이·본문 대조). NO_KEY: 키가 없어 하지 않음 */
 export interface AiCheckJob {
   id: string
-  state: 'RUNNING' | 'DONE' | 'NO_KEY'
+  state: 'RUNNING' | 'DONE' | 'NO_KEY' | 'LIMIT'
   total: number
   done: number
   dollars: number

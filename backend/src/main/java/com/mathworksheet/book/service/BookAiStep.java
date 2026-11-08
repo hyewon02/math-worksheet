@@ -65,9 +65,12 @@ public class BookAiStep {
     private final AppProperties properties;
     private final ImportProgress progress;
 
+    private final com.mathworksheet.usage.MonthLimit monthLimit;
+
     public BookAiStep(LlmClient llm, LlmCredentialsProvider credentials, StandardUnitRepository standardUnits,
                       SolvingTypeRepository types, UnitRepository units, AppPaths paths, AppProperties properties,
-                      ImportProgress progress) {
+                      ImportProgress progress, com.mathworksheet.usage.MonthLimit monthLimit) {
+        this.monthLimit = monthLimit;
         this.llm = llm;
         this.credentials = credentials;
         this.standardUnits = standardUnits;
@@ -87,6 +90,12 @@ public class BookAiStep {
         if (!available()) {
             analyzed.forEach(a -> a.problem().flag("AI 키가 없어 분류·요약을 하지 않음"));
             return new Outcome(false, 0, 0, 0, "AI 키 없음");
+        }
+        String limit = monthLimit.reached();
+        if (limit != null) {
+            // 월 한도(6-3): 돈이 드는 AI를 시작하지 않는다. 문제는 그대로 등록하고 확인 필요로 알린다
+            analyzed.forEach(a -> a.problem().flag("월 사용 한도에 닿아 AI 분류·요약을 하지 않음"));
+            return new Outcome(false, 0, 0, 0, limit);
         }
         // 상한은 문제 수에 맞춘다(문제집처럼 문제가 많은 책도 중간에 멈추지 않게)
         CachedLlmClient.Budget budget = new CachedLlmClient.Budget(properties.llm().callsFor(analyzed.size()),

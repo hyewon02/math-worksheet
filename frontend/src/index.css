@@ -321,3 +321,8 @@ ol.choices li .rendered p { margin: 0; }
 @media (max-width: 700px) { .cost-cards { grid-template-columns: 1fr; } }
 
 .figure-line { margin: 6px 0; }
+
+/* 설정(6-3) */
+.key-test { margin: 8px 0; padding-left: 18px; }
+.ok-text { color: var(--ok, #1b7a3d); }
+.error-text { color: var(--danger, #b42318); }

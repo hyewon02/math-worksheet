@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -30,8 +31,19 @@ import jakarta.servlet.http.HttpServletRequest;
 @RequestMapping("/api/settings")
 public class SettingsController {
 
-    /** 화면에 보이는 키 상태: 가린 값(없으면 null) */
-    public record KeyStatus(String mathpixAppId, String mathpix, String llm) {
+    /**
+     * 화면에 보이는 키 상태: 가린 값(없으면 null). 다른 PC에서는 "있음"만 보인다(6-3, 11-08 사용자 결정)
+     *
+     * @param local 서버 PC에서 열었는지(바꾸기·연결 시험은 서버 PC에서만)
+     */
+    public record KeyStatus(String mathpixAppId, String mathpix, String llm, boolean local) {
+    }
+
+    /** 학원 이름과 월 한도(원, 없으면 null) */
+    public record General(String academyName, Integer monthLimitWon) {
+    }
+
+    public record KeyTest(KeyCheck.Result mathpix, KeyCheck.Result llm) {
     }
 
     /** 빈 값은 바꾸지 않는다. 지우려면 "-" */
@@ -43,18 +55,52 @@ public class SettingsController {
     private final AppPaths paths;
     private final MathpixCredentialsProvider mathpix;
     private final LlmCredentialsProvider llm;
+    private final AppSettings settings;
+    private final KeyCheck keyCheck;
 
-    public SettingsController(AppPaths paths, MathpixCredentialsProvider mathpix, LlmCredentialsProvider llm) {
+    public SettingsController(AppPaths paths, MathpixCredentialsProvider mathpix, LlmCredentialsProvider llm, AppSettings settings,
+                              KeyCheck keyCheck) {
+        this.settings = settings;
+        this.keyCheck = keyCheck;
         this.paths = paths;
         this.mathpix = mathpix;
         this.llm = llm;
     }
 
     @GetMapping("/keys")
-    public KeyStatus keys() {
+    public KeyStatus keys(HttpServletRequest http) {
+        return status(LocalOnly.isLocal(http.getRemoteAddr()));
+    }
+
+    private KeyStatus status(boolean local) {
         var m = mathpix.get();
+        var l = llm.get();
+        if (!local) {
+            return new KeyStatus(m.isPresent() ? "있음" : null, m.isPresent() ? "있음" : null, l.isPresent() ? "있음" : null, false);
+        }
         return new KeyStatus(m.map(MathpixCredentials::appId).orElse(null), m.map(MathpixCredentials::maskedKey).orElse(null),
-                llm.get().map(LlmCredentialsProvider::mask).orElse(null));
+                l.map(LlmCredentialsProvider::mask).orElse(null), true);
+    }
+
+    /** 키 연결 시험(돈이 들지 않는 요청). 서버 PC에서만 */
+    @PostMapping("/keys/test")
+    public KeyTest testKeys(HttpServletRequest http) {
+        LocalOnly.require(http, "키 연결 시험");
+        return new KeyTest(keyCheck.mathpix(), keyCheck.llm());
+    }
+
+    @GetMapping("/general")
+    public General general() {
+        AppSettings.Values v = settings.get();
+        return new General(v.academyName(), v.monthLimitWon());
+    }
+
+    /** 학원 이름·월 한도 바꾸기. 서버 PC에서만 */
+    @PutMapping("/general")
+    public General updateGeneral(@RequestBody General body, HttpServletRequest http) {
+        LocalOnly.require(http, "학원 이름·월 한도 바꾸기");
+        AppSettings.Values v = settings.set(body.academyName(), body.monthLimitWon());
+        return new General(v.academyName(), v.monthLimitWon());
     }
 
     @PutMapping("/keys")
@@ -73,7 +119,7 @@ public class SettingsController {
         } catch (IOException e) {
             throw new UncheckedIOException("설정 파일을 저장할 수 없습니다", e);
         }
-        return keys();
+        return status(true);
     }
 
     private static void put(ObjectNode node, String field, String value) {

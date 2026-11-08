@@ -31,6 +31,10 @@ describe('뽑힌 문제 AI 확인 안내', () => {
     expect(aiCheckLine(job({ state: 'NO_KEY' }))).toContain('정답지 풀이 앞부분')
   })
 
+  it('월 한도에 닿으면 멈춘 이유를 알려 준다', () => {
+    expect(aiCheckLine(job({ state: 'LIMIT', stoppedBy: '이번 달 사용 요금이 한도에 닿아 멈췄습니다.' }))).toContain('한도에 닿아')
+  })
+
   it('1원이 안 되는 비용은 1원 미만으로 쓴다', () => {
     expect(won(0.0002)).toBe('1원 미만')
     expect(won(0)).toBe('약 0원')

@@ -33,6 +33,9 @@ export function aiCheckLine(job: AiCheckJob): string | null {
   if (job.state === 'NO_KEY') {
     return 'AI 키가 없어 AI 확인을 건너뛰었습니다. 답지 해설은 정답지 풀이 앞부분을 씁니다(설정에서 키를 넣어 주세요).'
   }
+  if (job.state === 'LIMIT') {
+    return `${job.stoppedBy ?? '월 사용 한도에 닿아 AI 확인을 하지 않았습니다.'} 답지 해설은 정답지 풀이 앞부분을 씁니다.`
+  }
   if (job.total === 0) return null
   if (job.state === 'RUNNING') {
     return `AI 확인 중 ${job.done}/${job.total}문제 · ${won(job.dollars)} (해설 요약, 답 다시 풀기, 원본과 글자 대조)`

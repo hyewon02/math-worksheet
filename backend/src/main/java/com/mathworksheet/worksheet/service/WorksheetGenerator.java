@@ -56,9 +56,13 @@ public class WorksheetGenerator {
     private final AppProperties properties;
     private final TransactionTemplate readOnly;
 
+    /** 학원 이름은 설정 화면 값(없으면 application.yml) */
+    private final com.mathworksheet.settings.AppSettings settings;
+
     public WorksheetGenerator(WorksheetService worksheets, WorksheetRenderer renderer, RoundtripVerifier verifier,
                               DownloadStore downloads, ImageStorage images, AppPaths paths, AppProperties properties,
-                              PlatformTransactionManager transactionManager) {
+                              PlatformTransactionManager transactionManager, com.mathworksheet.settings.AppSettings settings) {
+        this.settings = settings;
         this.worksheets = worksheets;
         this.renderer = renderer;
         this.verifier = verifier;
@@ -162,7 +166,7 @@ public class WorksheetGenerator {
     /** 정답지는 같은 원고에 정답 표시를 켜고, 머리말 제목 뒤에 "(정답)"을 붙인다(설계서 8장 "정답지") */
     private Set<String> render(Prepared p, Path md, Path work, boolean answers, Path output) {
         Map<String, String> values = Map.of(
-                PlaceholderFiller.ACADEMY, properties.academyName(),
+                PlaceholderFiller.ACADEMY, settings.get().academyName(),
                 PlaceholderFiller.TITLE, answers ? p.title() + " (정답)" : p.title(),
                 PlaceholderFiller.DATE, p.date().toString(),
                 PlaceholderFiller.NUMBER, p.number());

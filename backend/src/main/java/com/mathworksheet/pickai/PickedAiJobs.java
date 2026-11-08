@@ -56,8 +56,11 @@ public class PickedAiJobs {
     /** 지금 다른 작업이 처리 중인 문제(같은 문제를 두 번 부르지 않게) */
     private final Set<Long> running = new HashSet<>();
 
+    private final com.mathworksheet.usage.MonthLimit monthLimit;
+
     public PickedAiJobs(PickedAiService service, LlmClient llm, LlmCredentialsProvider credentials, AppPaths paths,
-                        AppProperties properties) {
+                        AppProperties properties, com.mathworksheet.usage.MonthLimit monthLimit) {
+        this.monthLimit = monthLimit;
         this.service = service;
         this.llm = llm;
         this.credentials = credentials;
@@ -85,6 +88,13 @@ public class PickedAiJobs {
         }
         if (!ai && !todo.isEmpty()) {
             job.noKey = true;
+            job.finished = true;
+            return job.view();
+        }
+        String limit = todo.isEmpty() ? null : monthLimit.reached();
+        if (limit != null) {
+            // 월 한도(6-3): AI 확인을 시작하지 않는다. 답지 해설은 정답지 풀이 앞부분을 쓴다
+            job.limit = limit;
             job.finished = true;
             return job.view();
         }
@@ -174,6 +184,7 @@ public class PickedAiJobs {
         private final List<Long> flagged = new ArrayList<>();
         volatile boolean finished;
         volatile boolean noKey;
+        volatile String limit;
         volatile double dollars;
         volatile String stoppedBy;
         volatile CachedLlmClient.Budget budget;
@@ -188,9 +199,9 @@ public class PickedAiJobs {
         }
 
         synchronized JobView view() {
-            String state = noKey ? "NO_KEY" : finished ? "DONE" : "RUNNING";
+            String state = noKey ? "NO_KEY" : limit != null ? "LIMIT" : finished ? "DONE" : "RUNNING";
             double spent = finished || budget == null ? dollars : budget.dollars();
-            return new JobView(id, state, ids.size(), Math.min(done.get(), ids.size()), spent, stoppedBy, ids,
+            return new JobView(id, state, ids.size(), Math.min(done.get(), ids.size()), spent, limit != null ? limit : stoppedBy, ids,
                     List.copyOf(flagged));
         }
     }

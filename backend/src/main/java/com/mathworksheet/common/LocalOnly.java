@@ -22,7 +22,7 @@ public final class LocalOnly {
         }
     }
 
-    static boolean isLocal(String remoteAddr) {
+    public static boolean isLocal(String remoteAddr) {
         try {
             return remoteAddr != null && InetAddress.getByName(remoteAddr).isLoopbackAddress();
         } catch (UnknownHostException e) {

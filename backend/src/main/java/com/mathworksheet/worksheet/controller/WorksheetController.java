@@ -54,7 +54,11 @@ public class WorksheetController {
     private final WorksheetGenerator generator;
     private final DownloadStore downloads;
 
-    public WorksheetController(WorksheetService service, WorksheetGenerator generator, DownloadStore downloads) {
+    private final com.mathworksheet.worksheet.service.TemplateUploads uploads;
+
+    public WorksheetController(WorksheetService service, WorksheetGenerator generator, DownloadStore downloads,
+                               com.mathworksheet.worksheet.service.TemplateUploads uploads) {
+        this.uploads = uploads;
         this.service = service;
         this.generator = generator;
         this.downloads = downloads;
@@ -63,6 +67,15 @@ public class WorksheetController {
     @GetMapping("/templates")
     public List<TemplateView> templates() {
         return service.templates();
+    }
+
+    /** 형식 파일 올리기(6-3): 검사를 통과한 .docx만. 배치 값은 base 형식을 따른다 */
+    @PostMapping("/templates")
+    public com.mathworksheet.worksheet.service.TemplateUploads.Uploaded uploadTemplate(
+            @org.springframework.web.bind.annotation.RequestParam String name,
+            @org.springframework.web.bind.annotation.RequestParam Long baseId,
+            @org.springframework.web.bind.annotation.RequestPart("file") org.springframework.web.multipart.MultipartFile file) {
+        return uploads.upload(name, baseId, file);
     }
 
     @GetMapping("/worksheets")
