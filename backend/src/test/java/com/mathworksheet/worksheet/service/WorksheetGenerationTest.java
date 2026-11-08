@@ -79,7 +79,7 @@ class WorksheetGenerationTest {
         List<Map<String, Object>> items = new ArrayList<>();
         ids.forEach(id -> items.add(Map.of("problemId", id)));
         JsonNode ws = read(mvc.perform(post("/api/worksheets").contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(Map.of("title", "율현중 1-2 중간고사", "templateId", templateId, "items", items))))
+                        .content(json.writeValueAsString(Map.of("title", "○○중 1-2 중간고사", "templateId", templateId, "items", items))))
                 .andExpect(status().isCreated()).andReturn().getResponse());
         worksheetId = ws.get("id").asLong();
         number = ws.get("number").asText();
@@ -139,14 +139,14 @@ class WorksheetGenerationTest {
         try (XWPFDocument doc = new XWPFDocument(new ByteArrayInputStream(student.getContentAsByteArray()))) {
             String headers = String.join(" ", doc.getHeaderList().stream().map(h -> h.getText()).toList());
             String footers = String.join(" ", doc.getFooterList().stream().map(f -> f.getText()).toList());
-            assertThat(headers).contains("율현중 1-2 중간고사").contains("테스트학원").doesNotContain("{{");
+            assertThat(headers).contains("○○중 1-2 중간고사").contains("테스트학원").doesNotContain("{{");
             assertThat(footers).contains(number);
         }
 
         MockHttpServletResponse answers = mvc.perform(get("/api/downloads/{token}/answers", token)).andReturn().getResponse();
         try (XWPFDocument doc = new XWPFDocument(new ByteArrayInputStream(answers.getContentAsByteArray()))) {
             assertThat(String.join(" ", doc.getHeaderList().stream().map(h -> h.getText()).toList()))
-                    .contains("율현중 1-2 중간고사 (정답)");
+                    .contains("○○중 1-2 중간고사 (정답)");
         }
     }
 
@@ -163,7 +163,7 @@ class WorksheetGenerationTest {
                 names.add(e.getName());
             }
         }
-        assertThat(names).containsExactly(number + " 율현중 1-2 중간고사.docx", number + " 율현중 1-2 중간고사 (정답).docx");
+        assertThat(names).containsExactly(number + " ○○중 1-2 중간고사.docx", number + " ○○중 1-2 중간고사 (정답).docx");
     }
 
     @Test

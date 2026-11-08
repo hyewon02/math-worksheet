@@ -28,7 +28,7 @@ import com.mathworksheet.pdf.split.ExtractedProblem;
  * 선과 글자가 선명하다.
  * <ul>
  *   <li>좌표: Mathpix 쪽 이미지 px × (렌더링 폭 / Mathpix 쪽 폭). PDFBox는 CropBox를 그리므로 재단 여백 보정이 필요 없다.</li>
- *   <li>그림 영역 안의 {@code page_info}(난이도 점 아이콘 등, 실물: 동아)는 흰색으로 지운다.</li>
+ *   <li>그림 영역 안의 {@code page_info}(난이도 점 아이콘 등, 실물: 출판사 A)는 흰색으로 지운다.</li>
  *   <li>아주 작은 그림(인물 아이콘 등)은 버린다.</li>
  *   <li>흑백 인쇄용으로 회색조로 바꾼다. 색이 많이 든 그림은 흑백에서 구분이 사라질 수 있어 확인 필요로 남긴다.</li>
  * </ul>

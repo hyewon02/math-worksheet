@@ -6,7 +6,7 @@ const problem = (id: number, groupId: number | null = null): ProblemView => ({
   id,
   version: 0,
   type: 'SHORT',
-  textbook: '쎈',
+  textbook: '○○문제집',
   grade: '중2',
   page: 52,
   originalNumber: String(1100 + id),

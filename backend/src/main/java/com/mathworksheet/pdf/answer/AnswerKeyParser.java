@@ -15,8 +15,8 @@ import com.mathworksheet.pdf.layout.MathpixPage.Region;
 /**
  * 정답지 Mathpix 줄 데이터를 "구역 머리(이름 + 교과서 쪽 범위) 아래 번호별 답"으로 읽는다(설계서 5장 A-6).
  * <p>
- * 실물 3곳 모두 머리 모양이 "이름 + 쪽 범위"다: "문제 / 수학 역량 기르기 190쪽~196쪽"(비상), "동위각과 엇각 168~171쪽"(금성),
- * "6.6 부채꼴의 호의 길이와 넓이 P. 200"(동아). 쪽 범위가 따로 한 줄로 오면 바로 앞 제목 줄이 이름이다.
+ * 실물 3곳 모두 머리 모양이 "이름 + 쪽 범위"다: "문제 / 수학 역량 기르기 190쪽~196쪽"(출판사 B), "동위각과 엇각 168~171쪽"(출판사 C),
+ * "6.6 부채꼴의 호의 길이와 넓이 P. 200"(출판사 A). 쪽 범위가 따로 한 줄로 오면 바로 앞 제목 줄이 이름이다.
  * <p>
  * Mathpix가 번호와 답을 붙이는 일이 잦다("문제 59 cm", "0220", "1159"). 다음에 올 번호로 시작하는 붙은 숫자는
  * 같은 자리의 글자 층이 띄어 쓴 것("02 20")을 보고 경계만 다시 나눈다(답 글자는 그대로, 설계서 14장 결정).
@@ -145,7 +145,7 @@ public final class AnswerKeyParser {
                     continue;
                 }
                 if (big) {
-                    // 큰 글씨 숫자는 소단원 번호다(실물: 금성 "2" 위치 관계)
+                    // 큰 글씨 숫자는 소단원 번호다(실물: 출판사 C "2" 위치 관계)
                     continue;
                 }
                 if (!line.isContinuation() && SUBHEAD.matcher(k).matches() && head != null) {
@@ -190,7 +190,7 @@ public final class AnswerKeyParser {
         for (int k = 0; k < heads.size(); k++) {
             Head h = heads.get(k);
             if (h.to == null) {
-                // 뒤에 더 뒤 쪽의 머리가 있으면 그 앞 쪽까지(소단원 하나가 여러 쪽: 동아 "P. 200" 다음 "P. 206")
+                // 뒤에 더 뒤 쪽의 머리가 있으면 그 앞 쪽까지(소단원 하나가 여러 쪽: 출판사 A "P. 200" 다음 "P. 206")
                 int next = Integer.MAX_VALUE;
                 for (int j = k + 1; j < heads.size(); j++) {
                     if (heads.get(j).from > h.from) {

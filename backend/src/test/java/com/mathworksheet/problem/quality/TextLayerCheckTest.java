@@ -35,10 +35,10 @@ class TextLayerCheckTest {
 
     @Test
     void 글자가_깨진_줄을_찾아_원본_글자를_사유에_보여_준다() {
-        String t = "(2) 저 \\(n\\) 각혀의 하 내각의 크기느";
-        row(t, "⑵ 정n각형의 한 내각의 크기는");
-        assertThat(TextLayerCheck.diffs(t, pages())).singleElement().satisfies(d -> assertThat(d.missing()).isEqualTo(4));
-        assertThat(TextLayerCheck.reason(t, pages())).contains("정n각형의 한 내각의 크기는");
+        String t = "(2) 사가혀의 넓이르 구하시오";
+        row(t, "⑵ 사각형의 넓이를 구하시오");
+        assertThat(TextLayerCheck.diffs(t, pages())).singleElement().satisfies(d -> assertThat(d.missing()).isEqualTo(3));
+        assertThat(TextLayerCheck.reason(t, pages())).contains("사각형의 넓이를 구하시오");
     }
 
     @Test

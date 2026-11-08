@@ -72,9 +72,9 @@ class ManuscriptAssemblerTest {
     @Test
     void 정답이_그림인_문제는_글_정답이_없을_때만_답지_안내를_넣는다() {
         ProblemSnapshot figure = new ProblemSnapshot(1L, 0, ProblemType.SHORT, "그림 위에 나타내시오.", List.of(), null,
-                AnswerStatus.LATER, "동아 199쪽 2번", List.of(), null, null, null, null, false, null, "그림으로 답하는 문제: 정답지 해설 참고");
+                AnswerStatus.LATER, "출판사 A 199쪽 2번", List.of(), null, null, null, null, false, null, "그림으로 답하는 문제: 정답지 해설 참고");
         ProblemSnapshot typed = new ProblemSnapshot(2L, 0, ProblemType.SHORT, "그림 위에 나타내시오.", List.of(), "(1) 부채꼴 AOC",
-                AnswerStatus.ENTERED, "동아 199쪽 2번", List.of(), null, null, null, null, false, null, "그림으로 답하는 문제: 정답지 해설 참고");
+                AnswerStatus.ENTERED, "출판사 A 199쪽 2번", List.of(), null, null, null, null, false, null, "그림으로 답하는 문제: 정답지 해설 참고");
 
         assertThat(assembler.assemble(List.of(item(figure, SpaceSize.NORMAL)), layout).markdown())
                 .contains("answer-note=\"그림으로 답하는 문제: 정답지 해설 참고\"");
@@ -85,11 +85,11 @@ class ManuscriptAssemblerTest {
     @Test
     void 정답이_없을_때만_출처를_넣는다() {
         ProblemSnapshot noAnswer = new ProblemSnapshot(1L, 0, ProblemType.SHORT, "본문", List.of(), null,
-                AnswerStatus.LATER, "쎈 \"중2\" 52쪽 1203번", List.of(), null);
+                AnswerStatus.LATER, "○○문제집 \"중2\" 52쪽 1203번", List.of(), null);
 
         String md = assembler.assemble(List.of(item(noAnswer, SpaceSize.NORMAL)), layout).markdown();
 
-        assertThat(md).contains("source=\"쎈 \\\"중2\\\" 52쪽 1203번\"").doesNotContain("::: answer");
+        assertThat(md).contains("source=\"○○문제집 \\\"중2\\\" 52쪽 1203번\"").doesNotContain("::: answer");
         assertThat(assembler.assemble(List.of(item(shortProblem(2L, "본문", "4"), SpaceSize.NORMAL)), layout).markdown())
                 .doesNotContain("source=");
     }

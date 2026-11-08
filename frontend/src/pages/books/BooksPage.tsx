@@ -144,7 +144,7 @@ function UploadDialog(p: { onClose: () => void }) {
         <h2>책 올리기</h2>
         <div className="form-grid">
           <label>
-            교재 이름 <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 비상 수학 1" />
+            교재 이름 <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 출판사 B 수학 1" />
           </label>
           <label>
             종류
@@ -154,7 +154,7 @@ function UploadDialog(p: { onClose: () => void }) {
             </select>
           </label>
           <label>
-            출판사 <input value={publisher} onChange={(e) => setPublisher(e.target.value)} placeholder="예: 비상" />
+            출판사 <input value={publisher} onChange={(e) => setPublisher(e.target.value)} placeholder="예: 출판사 B" />
           </label>
           <label>
             학년

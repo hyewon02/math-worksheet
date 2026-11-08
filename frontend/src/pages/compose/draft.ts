@@ -10,7 +10,7 @@ export interface DraftItem {
   itemId?: number
   problemId: number | null
   space: SpaceSize
-  /** 목록에 보일 이름(예: "쎈 중2-1 52쪽 1108번") */
+  /** 목록에 보일 이름(예: "○○문제집 중2-1 52쪽 1108번") */
   label: string
   /** 본문 원고(화면이 수식을 그려 두 줄만 보여준다) */
   preview: string

@@ -320,7 +320,7 @@ export default function ComposePage() {
       <section className="card form-grid">
         <label className="grow">
           제목
-          <input className="grow" value={draft.title} onChange={(e) => change({ ...draft, title: e.target.value })} placeholder="예: 율현중 1-2 중간고사" />
+          <input className="grow" value={draft.title} onChange={(e) => change({ ...draft, title: e.target.value })} placeholder="예: ○○중 1-2 중간고사" />
         </label>
         <label>
           날짜

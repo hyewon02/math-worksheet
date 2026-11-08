@@ -63,7 +63,7 @@ public class ProblemController {
     }
 
     /**
-     * 문제은행 목록. 예: /api/problems?textbook=쎈&type=CHOICE&q=등비수열&page=0&size=20.
+     * 문제은행 목록. 예: /api/problems?textbook=○○문제집&type=CHOICE&q=등비수열&page=0&size=20.
      * status가 없으면 제외한 문제를 뺀 원본 문제(정상·확인 필요), 있으면 그 상태만
      */
     @GetMapping("/problems")

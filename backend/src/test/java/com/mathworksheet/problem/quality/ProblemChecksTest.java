@@ -21,7 +21,7 @@ class ProblemChecksTest {
 
     @Test
     void 출처_문구나_아주_긴_본문은_옆_칼럼으로_본다() {
-        assertThat(ProblemChecks.mixedColumn("넓이를 구하시오.\n수학 이야기\n가상현실 전문가 [출처: 커리어넷, 2012]")).isTrue();
+        assertThat(ProblemChecks.mixedColumn("넓이를 구하시오.\n읽을거리\n로봇 설계사 이야기 [출처: 예시 자료, 2020]")).isTrue();
         assertThat(ProblemChecks.mixedColumn("가".repeat(261))).isTrue();
         assertThat(ProblemChecks.mixedColumn("가".repeat(260))).isFalse();
     }

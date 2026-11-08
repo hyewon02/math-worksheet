@@ -582,7 +582,7 @@ public class Problem {
         return qualityStatus != QualityStatus.EXCLUDED;
     }
 
-    /** 정답지의 "정답 미입력 · 출처: …"에 쓰는 출처. 예: "쎈 중2-1 52쪽 1203번" */
+    /** 정답지의 "정답 미입력 · 출처: …"에 쓰는 출처. 예: "○○문제집 중2-1 52쪽 1203번" */
     public String source() {
         StringBuilder s = new StringBuilder(textbook == null ? "" : textbook);
         if (page != null) {

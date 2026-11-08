@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 /**
  * 파일 안 쪽마다 책에 인쇄된 쪽 번호를 정한다(설계서 5장 A-2).
  * <p>
- * 출처: ① 쪽 레이블(실제 쪽 번호일 때, 실물: 금성) ② 글자 층 꼬리말(실물: 비상) ③ Mathpix {@code page_info}(실물: 동아)
+ * 출처: ① 쪽 레이블(실제 쪽 번호일 때, 실물: 출판사 C) ② 글자 층 꼬리말(실물: 출판사 B) ③ Mathpix {@code page_info}(실물: 출판사 A)
  * ④ 앞뒤 쪽에서 추정. 꼬리말·Mathpix 값은 이웃 쪽과 "인쇄 번호 − 파일 쪽"이 같을 때만 믿는다(본문 숫자를 잘못 집는 일을 막음).
  * 부록처럼 번호가 건너뛰는 곳(실물: 235 → 276) 사이의 번호 없는 쪽은 비워 둔다.
  */
@@ -108,7 +108,7 @@ public final class PrintedPages {
                     source[p] = Source.INFERRED;
                 }
             } else if (prev == null && next != null) {
-                // 맨 앞 도입 쪽(실물: 비상 186~189는 번호가 인쇄되지 않음). 첫 번호에서 거꾸로 센다
+                // 맨 앞 도입 쪽(실물: 출판사 B 186~189는 번호가 인쇄되지 않음). 첫 번호에서 거꾸로 센다
                 int value = number[next] - (next - p);
                 if (value >= 1) {
                     number[p] = value;
@@ -141,7 +141,7 @@ public final class PrintedPages {
         return value;
     }
 
-    /** 쪽 레이블이 1, 2, 3…인 기본값이면 쓸모없다(실물: 동아) */
+    /** 쪽 레이블이 1, 2, 3…인 기본값이면 쓸모없다(실물: 출판사 A) */
     public static boolean isDefault(List<String> labels) {
         for (int i = 0; i < labels.size(); i++) {
             if (!String.valueOf(i + 1).equals(labels.get(i))) {

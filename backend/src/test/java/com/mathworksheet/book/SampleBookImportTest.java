@@ -32,15 +32,29 @@ import com.mathworksheet.problem.domain.Problem;
 import com.mathworksheet.problem.repository.ProblemRepository;
 
 /**
- * 실제 샘플(비상 Ⅴ, git 제외)로 등록 흐름을 끝까지: 저장해 둔 변환 결과만 재생한다(Mathpix 호출 없음, 비용 0).
- * 샘플이나 저장본이 없으면 건너뛴다. 정답지는 저장본이 있는 쪽(22~27, 35~36)만 단원 표에서 고른 것으로 한다.
+ * 실제 샘플(교과서 한 단원, git 제외)로 등록 흐름을 끝까지: 저장해 둔 변환 결과만 재생한다(Mathpix 호출 없음, 비용 0).
+ * 샘플 파일 위치는 git에서 뺀 {@code samples/sample-book.properties}의 {@code problems}·{@code answers}에 적는다
+ * (공개 저장소에 출판사 이름이 남지 않게, 6-0). 그 파일·샘플·저장본이 없으면 건너뛴다.
+ * 정답지는 저장본이 있는 쪽(22~27, 35~36)만 단원 표에서 고른 것으로 한다.
  */
 @SpringBootTest(properties = {"app.pdf.converter=replay", "app.pdf.replay-dir=../output/pdf-eval/cache"})
 @Transactional
 class SampleBookImportTest {
 
-    static final Path PROBLEMS = Path.of("../samples/pdf/중1/교과서_비상/문제/05_평면도형과입체도형.pdf");
-    static final Path ANSWERS = Path.of("../samples/pdf/중1/교과서_비상/정답/비상 중1 정답과 해설.pdf");
+    static final Path SETTINGS = Path.of("../samples/sample-book.properties");
+    static final Path PROBLEMS = sample("problems");
+    static final Path ANSWERS = sample("answers");
+
+    /** 샘플 위치(git 제외 설정 파일). 없으면 없는 경로를 돌려 테스트를 건너뛰게 한다 */
+    static Path sample(String key) {
+        java.util.Properties p = new java.util.Properties();
+        try (var in = Files.newBufferedReader(SETTINGS, java.nio.charset.StandardCharsets.UTF_8)) {
+            p.load(in);
+        } catch (java.io.IOException e) {
+            return Path.of("../samples/없음");
+        }
+        return Path.of(p.getProperty(key, "../samples/없음"));
+    }
 
     @Autowired
     BookImportService service;
@@ -64,12 +78,12 @@ class SampleBookImportTest {
     com.mathworksheet.book.repository.PdfConversionRepository conversions;
 
     @Test
-    void 비상_교과서_한_단원을_저장본으로_등록하면_문제와_정답이_들어간다() {
+    void 샘플_교과서_한_단원을_저장본으로_등록하면_문제와_정답이_들어간다() {
         assumeTrue(Files.exists(PROBLEMS) && Files.exists(ANSWERS) && Files.isDirectory(Path.of("../output/pdf-eval/cache")),
                 "샘플 PDF·변환 저장본이 없어 건너뜀");
-        Long bookId = service.register(new RegisterCommand("비상 수학 1", BookKind.TEXTBOOK, "비상", 1, null), List.of(
-                new Upload("05_평면도형과입체도형.pdf", FileKind.PROBLEM, PROBLEMS, null, null),
-                new Upload("비상 중1 정답과 해설.pdf", FileKind.ANSWER, ANSWERS, null, null)));
+        Long bookId = service.register(new RegisterCommand("샘플 수학 1", BookKind.TEXTBOOK, "샘플 출판사", 1, null), List.of(
+                new Upload(PROBLEMS.getFileName().toString(), FileKind.PROBLEM, PROBLEMS, null, null),
+                new Upload(ANSWERS.getFileName().toString(), FileKind.ANSWER, ANSWERS, null, null)));
         // 단원 표 고치기(선생님): 정답 쪽은 이 단원의 정답이 있는 22~27, 35~36쪽만
         Unit unit = units.findByBookIdOrderBySortOrderAsc(bookId).getFirst();
         UnitRange answer = ranges.findByUnitIdOrderByIdAsc(unit.getId()).stream()
@@ -98,7 +112,7 @@ class SampleBookImportTest {
         long figures = saved.stream().mapToLong(p -> p.getFigures().size()).sum();
         System.out.printf("문제 %d개, 정답 있음 %d, 확인 필요 %d, 그림 %d, 상태: %s%n", saved.size(), withAnswer, check, figures,
                 job.getDetail());
-        // 1단계 측정: 비상 85문제, 정답지 답 찾음 85, 규칙 추출 55
+        // 1단계 측정: 이 샘플 85문제, 정답지 답 찾음 85, 규칙 추출 55
         assertThat(saved.size()).isBetween(80, 90);
         assertThat(withAnswer).isGreaterThanOrEqualTo(50);
         assertThat(figures).isGreaterThan(50);

@@ -129,7 +129,7 @@ public final class PdfProblemSplitter {
             anchors.forEach(a -> anchorParts.addAll(a.parts()));
             boolean headerOnPage = false;
             Anchor pendingAnchor = null;
-            // 활동 상자("핵심 역량" 등)는 그 쪽 안의 것이다. 쪽이 바뀌면 소단원 본문으로 돌아간다(실물: 금성)
+            // 활동 상자("핵심 역량" 등)는 그 쪽 안의 것이다. 쪽이 바뀌면 소단원 본문으로 돌아간다(실물: 출판사 C)
             if (kind == Kind.ACTIVITY) {
                 kind = Kind.LESSON;
                 section = lesson;
@@ -162,7 +162,7 @@ public final class PdfProblemSplitter {
                     continue;
                 }
                 if (outside) {
-                    // 쪽 맨 위의 구역 이름이 page_info로 올 때가 있다(실물: 금성 "중단원 마무리", "기초 문제")
+                    // 쪽 맨 위의 구역 이름이 page_info로 올 때가 있다(실물: 출판사 C "중단원 마무리", "기초 문제")
                     if (line.is("page_info") && line.region().y() < page.height() * TOP_ZONE && !t.isEmpty()
                             && t.length() <= 20 && rules.kind(t) != Kind.LESSON) {
                         section = t;
@@ -183,7 +183,7 @@ public final class PdfProblemSplitter {
                 }
 
                 // 제목 칸(section_header) 안의 글자 줄: 첫 줄은 구역 머리, 이어지는 줄은 이름에 붙인다.
-                // 번호로 시작하는 칸(동아 문제 번호 칸: 번호 + 난이도 점 + "서술형")은 제목이 아니다
+                // 번호로 시작하는 칸(출판사 A 문제 번호 칸: 번호 + 난이도 점 + "서술형")은 제목이 아니다
                 Line container = line.parentId() == null ? null : byId.get(line.parentId());
                 if (!figure && container != null && container.is("section_header") && !numberBox(container, page)) {
                     if (UNIT_TITLE.matcher(t).find()) {
@@ -384,7 +384,7 @@ public final class PdfProblemSplitter {
                     if (d.page != e.getKey() || d.start == null) {
                         continue;
                     }
-                    // 같은 단·같은 높이를 먼저 본다(실물: 동아는 번호 줄 오른쪽 끝, 비상은 번호 위)
+                    // 같은 단·같은 높이를 먼저 본다(실물: 출판사 A는 번호 줄 오른쪽 끝, 출판사 B은 번호 위)
                     Integer dotColumn = dotColumns.get(dot);
                     double penalty = dotColumn != null && d.column != null && !dotColumn.equals(d.column) ? 100000 : 0;
                     double dist = penalty + Math.abs(center(d.start, false) - center(dot, false)) * 3
@@ -495,7 +495,7 @@ public final class PdfProblemSplitter {
         } else if (!BODY_START.matcher(rest).find()) {
             return null;
         } else if (rest.length() < 12 && !continues && !QUESTION.matcher(rest).find()) {
-            // "3 동위각과 엇각"처럼 짧고 묻는 말이 없으면 요약의 소제목이다(실물: 금성 중단원 마무리 왼쪽 단)
+            // "3 동위각과 엇각"처럼 짧고 묻는 말이 없으면 요약의 소제목이다(실물: 출판사 C 중단원 마무리 왼쪽 단)
             return null;
         }
         // 번호가 갑자기 크게 뛰면 본문 숫자일 수 있다
@@ -617,7 +617,7 @@ public final class PdfProblemSplitter {
         return Math.abs(ca - cb) <= Math.max(a.height(), b.height()) * 0.8;
     }
 
-    /** 첫 글자 줄이 번호인 제목 칸(실물: 동아 문제 번호 칸) */
+    /** 첫 글자 줄이 번호인 제목 칸(실물: 출판사 A 문제 번호 칸) */
     private static boolean numberBox(Line container, MathpixPage page) {
         for (Line l : page.lines()) {
             if (container.id().equals(l.parentId()) && l.hasText()) {

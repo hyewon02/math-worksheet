@@ -319,7 +319,7 @@ public class BookAnalyzer {
         return parts.size() > 1 && parts.stream().allMatch(String::isBlank);
     }
 
-    /** 줄 끝이 "… |"인 줄:Mathpix가 옆 활동 표를 글자로 읽은 조각이 문제 끝에 붙은 경우(실물: 금성 "동위각과 엇각 |") */
+    /** 줄 끝이 "… |"인 줄:Mathpix가 옆 활동 표를 글자로 읽은 조각이 문제 끝에 붙은 경우(실물: 출판사 C "동위각과 엇각 |") */
     private static final java.util.regex.Pattern TABLE_FRAGMENT = java.util.regex.Pattern.compile("(?m)^[^|\\n]*\\S\\s*\\|\\s*$");
 
     /** 수식 안의 |(절댓값)는 보지 않는다 */

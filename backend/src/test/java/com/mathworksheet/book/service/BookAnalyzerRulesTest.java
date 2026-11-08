@@ -8,7 +8,7 @@ class BookAnalyzerRulesTest {
 
     @Test
     void 줄_끝이_세로선인_표_조각이_붙은_문제를_찾는다() {
-        // 실물(금성): 문제 뒤에 옆 활동 표의 조각이 붙음
+        // 실물(출판사 C): 문제 뒤에 옆 활동 표의 조각이 붙음
         String body = "보기에서 서로 같은 것끼리 짝 지으시오.\n각 |\n(1)\n위치 관계 |\n동위각과 엇각 |";
         assertThat(BookAnalyzer.hasTableFragment(body)).isTrue();
     }

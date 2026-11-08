@@ -184,7 +184,7 @@ class AnswerSheetRenderTest {
 
     @Test
     void 줄_수식이_든_두_줄_정답과_호가_든_본문도_역변환_비교를_통과하고_정답이_바뀌면_알아챈다() throws Exception {
-        // 실제 책(금성) 정답: 둘째 줄이 줄 수식이라 Word에서 Answer 단락이 둘로 나뉜다(11-01 발견). 본문에는 호 \overparen
+        // 실제 책(출판사 C) 정답: 둘째 줄이 줄 수식이라 Word에서 Answer 단락이 둘로 나뉜다(11-01 발견). 본문에는 호 \overparen
         String answer = "\\(\\angle x=\\angle \\mathrm{ABC}\\) (또는 \\(\\angle \\mathrm{CBA}\\) )\n"
                 + "\\[\\angle y=\\angle \\mathrm{BCA} \\text { (또는 } \\angle \\mathrm{ACB} \\text { ) }\\]";
         Path md = assembleOne("\\(\\overparen{\\mathrm{AB}}=4 \\mathrm{~cm}\\)일 때 각의 크기를 구하시오.", answer, "two-line.md");

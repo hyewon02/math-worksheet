@@ -14,4 +14,4 @@ bash .claude/skills/pdf-inspect/scripts/inspect.sh <PDF 파일|폴더> [출력 �
 - 인쇄 쪽 번호 출처: 쪽 레이블(실제 번호일 때) → 글자 층 꼬리말 → Mathpix `page_info`(변환한 쪽) → 앞뒤 추정. 출처가 표의 "출처" 칸에 나온다.
 - 글자 층 품질: 한글 음절 비율이 `PdfInspector.BROKEN_HANGUL_RATIO`(0.6) 미만이면 BROKEN. 깨진 책은 등록 때 "먼저 변환" 흐름으로 간다(설계서 5장 A-1).
 - 글자 층 글자는 구조 단서·대조용이다. 본문으로 쓰지 않는다(CLAUDE.md 절대 원칙 1).
-- 주의: xpdf `pdftotext`는 한국어 글꼴 대응표가 없어 일부 PDF(동아)의 한글을 깨뜨린다. 판단은 이 스킬(PDFBox) 결과로 한다.
+- 주의: xpdf `pdftotext`는 한국어 글꼴 대응표가 없어 일부 PDF(출판사 A)의 한글을 깨뜨린다. 판단은 이 스킬(PDFBox) 결과로 한다.

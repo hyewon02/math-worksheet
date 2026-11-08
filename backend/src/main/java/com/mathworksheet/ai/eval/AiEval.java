@@ -342,7 +342,7 @@ public final class AiEval {
         return out;
     }
 
-    /** 결과 폴더 하나가 중단원 여럿(비상 Ⅴ)이면 소단원을 합친 단원 하나로 */
+    /** 결과 폴더 하나가 중단원 여럿(출판사 B Ⅴ)이면 소단원을 합친 단원 하나로 */
     static StandardUnits.Unit merged(List<StandardUnits.Unit> units) {
         if (units.size() == 1) {
             return units.getFirst();

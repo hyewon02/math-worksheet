@@ -30,7 +30,7 @@ dependencies {
 
     // PDF 글자 층·쪽 레이블 읽기, 그림 렌더링(v2 설계서 4장)
     implementation 'org.apache.pdfbox:pdfbox:3.0.3'
-    // 출판사 PDF 안의 JPEG2000 사진을 렌더링하려면 필요하다(실물: 비상). 없으면 그 사진이 빈칸으로 그려진다
+    // 출판사 PDF 안의 JPEG2000 사진을 렌더링하려면 필요하다(실물: 출판사 B). 없으면 그 사진이 빈칸으로 그려진다
     runtimeOnly 'com.github.jai-imageio:jai-imageio-jpeg2000:1.4.0'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
