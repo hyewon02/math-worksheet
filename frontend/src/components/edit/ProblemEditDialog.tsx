@@ -430,6 +430,11 @@ export default function ProblemEditDialog({ problem, onSaved, onClose, hasNext =
                 나중에 입력
               </label>
             </div>
+            {problem.figureAnswer && !answer.trim() && (
+              <p className="help">
+                정답이 그림인 문제입니다. 정답을 비워 두면 답지에 ‘그림으로 답하는 문제: 정답지 해설 참고’로 나갑니다. 필요하면 정답을 글로 적으세요.
+              </p>
+            )}
             {type !== 'CHOICE' && answer.trim() && (
               <div className="answer-shown">
                 <span className="help">정답 모양(수식을 누르면 고칩니다):</span>{' '}

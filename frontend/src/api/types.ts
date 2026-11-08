@@ -56,6 +56,8 @@ export interface ProblemView {
   displayMarkdown?: string | null
   /** 정답지 풀이 원문(읽기 전용, 등록 때 짝지은 것) */
   explanationSource?: string | null
+  /** 정답이 그림인 문제(글 정답이 없으면 답지에 '정답지 해설 참고') */
+  figureAnswer?: boolean
   /** 정답지 그 쪽(11-07 이후 등록한 책만) */
   answerSource?: { bookFileId: number; filePage: number; printedPage: number | null; imageUrl: string } | null
 }

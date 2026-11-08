@@ -101,7 +101,7 @@ public final class ProblemDtos {
                               List<FigureView> figures, Long originProblemId, String explanationSummary, String rubric,
                               String difficulty, boolean essay, boolean simple, SourceKind sourceKind, SourceView source,
                               Long bookId, Long unitId, Long typeId, String displayMarkdown,
-                              String explanationSource, SourceView answerSource) {
+                              String explanationSource, SourceView answerSource, boolean figureAnswer) {
 
         public static ProblemView of(Problem p) {
             GroupView group = p.getGroup() == null ? null : new GroupView(p.getGroup().getId(),
@@ -116,7 +116,7 @@ public final class ProblemDtos {
                     p.getFigures().stream().map(ProblemView::figure).toList(),
                     p.getOriginProblemId(), p.getExplanationSummary(), p.getRubric(), p.getDifficulty(), p.isEssay(),
                     p.isSimple(), p.getSourceKind(), source(p), p.getBookId(), p.getUnitId(), p.getTypeId(), p.displayMarkdown(),
-                    p.getExplanationSource(), answerSource(p));
+                    p.getExplanationSource(), answerSource(p), p.isFigureAnswer());
         }
 
         /** 정답지 그 쪽(정답 파일 안 쪽). 11-07 전에 등록한 책은 없다 */

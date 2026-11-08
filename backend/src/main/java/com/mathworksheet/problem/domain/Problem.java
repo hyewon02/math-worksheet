@@ -169,6 +169,10 @@ public class Problem {
     @Column(name = "answer_file_page")
     private Integer answerFilePage;
 
+    /** 정답이 그림인 문제(V14). 글 정답이 없으면 답지에 '그림으로 답하는 문제: 정답지 해설 참고' */
+    @Column(name = "figure_answer", nullable = false)
+    private boolean figureAnswer;
+
     /** AI 본문 대조를 끝낸 때(V11). 있으면 다시 뽑혀도 부르지 않는다 */
     @Column(name = "body_checked_at")
     private LocalDateTime bodyCheckedAt;
@@ -753,6 +757,14 @@ public class Problem {
 
     public Integer getAnswerFilePage() {
         return answerFilePage;
+    }
+
+    public boolean isFigureAnswer() {
+        return figureAnswer;
+    }
+
+    public void markFigureAnswer() {
+        this.figureAnswer = true;
     }
 
     public LocalDateTime getBodyCheckedAt() {

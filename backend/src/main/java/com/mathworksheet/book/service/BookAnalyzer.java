@@ -294,7 +294,8 @@ public class BookAnalyzer {
     static void setAnswer(Problem p, String answer) {
         // 정답이 그림·표(작도, "표시하시오", 표 완성)라 글로는 "(1) (2)"처럼 번호만 남은 경우: 정답으로 넣지 않는다
         if (onlyNumbers(answer)) {
-            p.flag("정답이 그림·표라 글로 뽑지 못함(답지에서 해설 확인)");
+            p.markFigureAnswer();
+            p.flag("정답이 그림·표라 글로 뽑지 못함(답지에는 '정답지 해설 참고'로 나감. 필요하면 정답을 글로 적기)");
             return;
         }
         try {

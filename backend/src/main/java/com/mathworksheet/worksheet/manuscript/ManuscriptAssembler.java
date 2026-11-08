@@ -167,6 +167,9 @@ public class ManuscriptAssembler {
         if (!p.answerEntered() && p.source() != null && !p.source().isBlank()) {
             header.append(" source=\"").append(attribute(p.source())).append('"');
         }
+        if (!p.answerEntered() && p.answerNote() != null && !p.answerNote().isBlank()) {
+            header.append(" answer-note=\"").append(attribute(p.answerNote())).append('"');
+        }
         if (p.variant()) {
             header.append(" variant=\"true\"");
         }

@@ -16,6 +16,7 @@ import com.mathworksheet.problem.domain.ProblemType;
  * @param explanationSummary 해설 요약(AI가 씀, 정답지에만 나옴). 없으면 null
  * @param rubric             서술형 채점 기준(정답지 원문 또는 AI가 씀, 정답지에만 나옴). 없으면 null
  * @param variant            변형 문제(AI 변형·선생님 변형). 정답지 번호 옆에 "변형"을 붙인다
+ * @param answerNote         글 정답이 없을 때 답지에 적을 안내(그림으로 답하는 문제). 없으면 null
  * <p>
  * 하위 문항별 정답은 {@code answer} 글자 그대로("(1) …" 한 줄씩)다. 뒤 네 칸은 v2 4단계에 더했고,
  * 예전 스냅샷 JSON에는 없으므로 읽을 때 null/false가 된다({@link ProblemSnapshotConverter}).
@@ -35,7 +36,17 @@ public record ProblemSnapshot(
         String explanationSummary,
         String rubric,
         boolean variant,
-        String displayMarkdown) {
+        String displayMarkdown,
+        String answerNote) {
+
+    /** 정답 안내가 없는 스냅샷(11-08 전) */
+    public ProblemSnapshot(Long problemId, long version, ProblemType type, String bodyMarkdown, List<ChoiceSnapshot> choices,
+                           String answer, AnswerStatus answerStatus, String source, List<FigureSnapshot> figures,
+                           GroupSnapshot group, String difficulty, String explanationSummary, String rubric, boolean variant,
+                           String displayMarkdown) {
+        this(problemId, version, type, bodyMarkdown, choices, answer, answerStatus, source, figures, group, difficulty,
+                explanationSummary, rubric, variant, displayMarkdown, null);
+    }
 
     /** 표시 보정이 없는 스냅샷 */
     public ProblemSnapshot(Long problemId, long version, ProblemType type, String bodyMarkdown, List<ChoiceSnapshot> choices,

@@ -627,6 +627,8 @@ end
 local function make_problem(div, keep_after, label_done)
   local num = div.attributes['num'] or '?'
   local source = div.attributes['source']
+  -- 글 정답이 없을 때 '정답 미입력' 대신 쓸 안내(정답이 그림인 문제, 11-08)
+  local answer_note = div.attributes['answer-note']
   local space_cm = parse_cm(div.attributes['space'])
   local variant = div.attributes['variant'] == 'true'
 
@@ -643,7 +645,7 @@ local function make_problem(div, keep_after, label_done)
       end
     end
   end
-  table.insert(answer_rows, { num = num, inlines = answer_inlines, source = source, section = #sections })
+  table.insert(answer_rows, { num = num, inlines = answer_inlines, source = source, note = answer_note, section = #sections })
   local correct = choice_index(answer_inlines)
 
   local out = pandoc.List()
@@ -727,7 +729,7 @@ local function make_problem(div, keep_after, label_done)
         line:insert(el.t == 'SoftBreak' and pandoc.LineBreak() or el)
       end
     else
-      local text = '정답 미입력'
+      local text = (answer_note and answer_note ~= '') and answer_note or '정답 미입력'
       if source and source ~= '' then text = text .. ' · 출처: ' .. source end
       line = pandoc.List({ pandoc.Str(text) })
     end
@@ -811,7 +813,7 @@ local function answer_table(answer_rows)
     if r.inlines and #r.inlines > 0 then
       ans = r.inlines
     else
-      local text = '미입력'
+      local text = (r.note and r.note ~= '') and r.note or '미입력'
       if r.source and r.source ~= '' then text = text .. ' · 출처: ' .. r.source end
       ans = { pandoc.Str(text) }
     end
